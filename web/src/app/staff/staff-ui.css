@@ -501,6 +501,27 @@
   font-weight: 700;
 }
 
+.s-stat-row__edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.c-btn.s-mini {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 15px;
+}
+
+.s-pos {
+  color: var(--c-pick);
+}
+
+.s-neg {
+  color: var(--c-pay);
+}
+
 .s-inline-input {
   width: 120px;
   min-height: 44px;
