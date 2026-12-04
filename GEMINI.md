@@ -40,3 +40,5 @@ Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills
 - Everything the screens do goes through an HTTP API, and every action anyone can take (ordering, confirming payment, finishing, handing over, the closing report) is one API call, so Claude can verify every case and edge case by calling the API directly; screens hold no logic the API does not (his call, 12-04).
 - The shared rules file is `GEMINI.md`, not `AGENTS.md` (his call, 12-04).
 - Screens follow Vega's design system and Apple's HIG, fonts included (his call, 12-04).
+- The live site is served only at `rondo.jonathans.dev`; the `*.workers.dev` and preview addresses stay off (`wrangler.toml`) (his call, 12-04).
+- Unpaid-order spam is met by a counter button that voids orders unpaid for over 15 minutes and frees their payment codes, plus a site-wide cap of new unpaid orders per minute; the details wait on his approval of the spec change, see `Vega/Now.md` (his call, 12-04).
