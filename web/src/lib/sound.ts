@@ -1,7 +1,8 @@
 type AudioContextConstructor = typeof AudioContext;
 
 interface WindowWithWebkitAudio extends Window {
-  webkitAudioContext?: AudioContextConstructor;
+  readonly AudioContext?: AudioContextConstructor;
+  readonly webkitAudioContext?: AudioContextConstructor;
 }
 
 let sharedAudioContext: AudioContext | null = null;

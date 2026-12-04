@@ -22,7 +22,7 @@ import {
   type KitchenOrderView,
 } from "@/lib/api";
 import { formatElapsedMinutes, formatTime } from "@/lib/format";
-import { useRondoRealtime } from "@/lib/ws";
+import { useRondoRealtime, type SnapshotForChannel } from "@/lib/ws";
 import styles from "./kitchen.module.css";
 
 interface PendingItemTotal {
@@ -147,7 +147,7 @@ export default function KitchenPage() {
     channel: "kitchen",
     enabled: authorized,
     initialVersion,
-    onSnapshot: useCallback((snapshot) => {
+    onSnapshot: useCallback((snapshot: SnapshotForChannel<"kitchen">) => {
       setKitchen(snapshot.kitchen);
       setOrders(snapshot.orders);
       setNowMs(Date.now());

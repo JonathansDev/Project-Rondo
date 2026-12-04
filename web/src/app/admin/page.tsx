@@ -28,7 +28,7 @@ import {
   type Kitchen,
 } from "@/lib/api";
 import { formatCurrency, formatSignedCurrency } from "@/lib/format";
-import { useRondoRealtime } from "@/lib/ws";
+import { useRondoRealtime, type SnapshotForChannel } from "@/lib/ws";
 import styles from "./admin.module.css";
 
 interface CombinedItemRow {
@@ -213,7 +213,7 @@ export default function AdminPage() {
     enabled: authorized,
     initialVersion,
     onSnapshot: useCallback(
-      (snapshot) => {
+      (snapshot: SnapshotForChannel<"admin">) => {
         applyServerReportAndMenu(snapshot.report, snapshot.menu);
       },
       [applyServerReportAndMenu],
