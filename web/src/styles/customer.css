@@ -229,7 +229,8 @@
 }
 
 .c-list + .c-head,
-.c-mine + .c-head {
+.c-mine + .c-head,
+.c-section + .c-section > .c-head {
   margin-top: 30px;
 }
 
@@ -269,6 +270,7 @@ button.c-row {
 }
 
 .c-row__name {
+  display: block;
   font-size: 17px;
   line-height: 1.3;
   overflow-wrap: anywhere;
