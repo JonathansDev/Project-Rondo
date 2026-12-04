@@ -4,8 +4,15 @@ import { ToastProvider } from "@/components/Toast";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
-  title: "Rondo 園遊會點餐",
+  title: "Rondo",
   description: "園遊會即時點餐、叫號看板與出餐系統",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
