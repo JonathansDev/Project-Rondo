@@ -15,6 +15,32 @@ import { useRondoRealtime, type SnapshotForChannel } from "@/lib/ws";
 /** Vibration pattern in milliseconds (vibrate, pause, ...) for the pickup alert. */
 const PICKUP_VIBRATION_PATTERN: readonly number[] = [300, 120, 300, 120, 600];
 
+/**
+ * Browser storage key for the order ids whose pickup alert the customer has
+ * dismissed, so a reopened page alerts only for orders not yet acknowledged.
+ */
+const DISMISSED_ALERTS_KEY = "rondo.dismissedPickupAlerts";
+const DISMISSED_ALERTS_KEPT = 50;
+
+function readDismissedAlerts(): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(DISMISSED_ALERTS_KEY) ?? "[]");
+    return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function rememberDismissedAlert(orderId: string): void {
+  try {
+    const ids = [...readDismissedAlerts()].filter((id) => id !== orderId);
+    ids.push(orderId);
+    window.localStorage.setItem(DISMISSED_ALERTS_KEY, JSON.stringify(ids.slice(-DISMISSED_ALERTS_KEPT)));
+  } catch {
+    // Storage is unavailable (private mode or full); the alert may show again after a reload.
+  }
+}
+
 type CodeKind = "pay" | "pick";
 
 interface TrackedCode {
@@ -202,20 +228,28 @@ export default function CallBoardPage() {
       customerVersionRef.current = nextVersion;
       setOrders(nextOrders);
 
+      const newlyReady: string[] = [];
+
       if (!initializedOrdersRef.current) {
         initializedOrdersRef.current = true;
+        const dismissed = readDismissedAlerts();
         const initialMap = new Map<string, OrderStatus>();
         for (const order of nextOrders) {
           initialMap.set(order.id, order.status);
           if (order.status === "ready_pickup") {
             alertedOrderIdsRef.current.add(order.id);
+            if (!dismissed.has(order.id)) {
+              newlyReady.push(order.id);
+            }
           }
         }
         prevStatusByIdRef.current = initialMap;
+        if (newlyReady.length > 0) {
+          setAlertQueue((prev) => [...prev, ...newlyReady]);
+        }
         return;
       }
 
-      const newlyReady: string[] = [];
       const nextMap = new Map<string, OrderStatus>();
       for (const order of nextOrders) {
         const prevStatus = prevStatusByIdRef.current.get(order.id);
@@ -370,6 +404,7 @@ export default function CallBoardPage() {
       return;
     }
     const dismissedId = alertOrder.id;
+    rememberDismissedAlert(dismissedId);
     setAlertQueue((prev) => prev.filter((id) => id !== dismissedId));
   };
 
