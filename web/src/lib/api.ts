@@ -10,7 +10,9 @@ import {
   type CounterMenuResponse,
   type CounterOrderMutationResponse,
   type CounterOrdersResponse,
+  type CounterOverdueCountResponse,
   type CounterSearchResponse,
+  type VoidOverdueOrdersResponse,
   type CreateDirectOrderRequest,
   type CreateDirectOrderResponse,
   type CreateMenuItemRequest,
@@ -440,6 +442,21 @@ export function updateAdminPassword(
 
 export function getCounterOrders(signal?: AbortSignal): Promise<ApiResult<CounterOrdersResponse>> {
   return requestJson<CounterOrdersResponse>(API_ROUTES.counterOrders, { signal });
+}
+
+/** Counts unpaid customer orders older than the overdue threshold. */
+export function getOverdueCount(): Promise<ApiResult<CounterOverdueCountResponse>> {
+  return requestJson<CounterOverdueCountResponse>(API_ROUTES.counterOverdueCount);
+}
+
+/** Voids every overdue unpaid order in one call; cannot be undone. */
+export function voidOverdueOrders(
+  actionId: string = createActionId(),
+): Promise<ApiResult<VoidOverdueOrdersResponse>> {
+  return requestJson<VoidOverdueOrdersResponse>(API_ROUTES.counterVoidOverdue, {
+    method: "POST",
+    body: { actionId },
+  });
 }
 
 export function searchCounterOrders(
