@@ -1,0 +1,41 @@
+# Project Rondo
+
+A web ordering system for one high-school fair day: customers order on their phones, the counter takes cash and hands out food, and kitchens A and B cook. It runs on Cloudflare Workers. This file is the project's shared rules for Antigravity (which reads `GEMINI.md` directly) and Claude (through `CLAUDE.md`).
+
+## Who does what
+
+- Jonathan decides everything a user would notice. He does not read code.
+- Claude writes the spec with him in `Vega/Specs/`, gets his approval, then verifies the finished code, checks its security, merges it into `main` and deploys it to Cloudflare.
+- Antigravity builds the code from the approved spec on the `antigravity` branch, following the global `alshain` skill, and never deploys.
+
+## Project memory
+
+The project's memory lives in `Vega/` inside this folder, not in `~/Vega/Projects/` and not in Linear (his call, 12-04). `Vega/` is listed in `.gitignore`, so it stays on this Mac only: never commit it or copy its contents into a commit message, because the repository is public.
+
+| Path | Holds | Language |
+|---|---|---|
+| `Vega/Now.md` | where the project stands, what waits on him, what comes next | English |
+| `Vega/Todo.md` | open to-dos, numbered `RD-01`, `RD-02`, … in place of Linear | English |
+| `Vega/Project.md` | what the product is, who it is for, its name | English |
+| `Vega/Specs/` | specs; build only one whose `status` is `Approved (...)` | Traditional Chinese |
+| `Vega/Proposals/` | open proposals and the original request | English |
+| `Vega/Research/` | findings later work leans on | English |
+| `Vega/.tmp/` | scratch: review reports, sample pages, downloads under inspection | any |
+
+Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills/Deneb/references/formats.md`, with `Vega/Todo.md` taking the place of Linear issues. File names inside `Vega/` are English words, each capitalized, joined by hyphens.
+
+## Rules for this folder
+
+- Write only inside this folder. `~/Vega`, `~/.claude` and `~/Devs` are read-only references.
+- The repository is public: no personal names, email addresses, the school's full name or other personal details in code, commits, tags or deployed pages.
+- Any outside code, package, font or other download is discussed with Jonathan first, then downloaded into `Vega/.tmp/` and checked there (the package, its dependencies and install scripts) before it enters the project.
+- Builds and tests run in GitHub Actions, never on this Mac.
+
+## Decisions in effect
+
+- Name: Project Rondo (his call, 12-04).
+- Division of work as in 〈Who does what〉; Antigravity may push only to `antigravity`, and Claude's merges into `main` still show him the commit message first (his calls, 12-04).
+- Public GitHub repository `JonathansDev/Project-Rondo` without a README, for GitHub Actions' free minutes; `Vega/` stays out of it. It turns private when the Worker is first deployed (his calls, 12-04).
+- Everything the screens do goes through an HTTP API, and every action anyone can take (ordering, confirming payment, finishing, handing over, the closing report) is one API call, so Claude can verify every case and edge case by calling the API directly; screens hold no logic the API does not (his call, 12-04).
+- The shared rules file is `GEMINI.md`, not `AGENTS.md` (his call, 12-04).
+- Screens follow Vega's design system and Apple's HIG, fonts included (his call, 12-04).

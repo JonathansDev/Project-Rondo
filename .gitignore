@@ -1,0 +1,9 @@
+Vega/
+.DS_Store
+Icon?
+node_modules/
+.next/
+.open-next/
+.wrangler/
+target/
+.lake/
