@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, CodeBadge, StatusPill } from "@/components";
 import { OrderFlow } from "@/components/OrderFlow";
 import { getSession, type CounterOrderView } from "@/lib/api";
 import { formatCurrency, formatSelectedOptions } from "@/lib/format";
-import "../counter.css";
+import { StaffBar } from "../../staff/StaffBar";
 
 type SessionGuardState =
   | { readonly phase: "loading" }
@@ -53,118 +52,102 @@ export default function CounterDirectOrderPage() {
 
   if (guard.phase === "loading") {
     return (
-      <div className="surface-tool counter-setup-shell">
-        <Card padding="lg" className="counter-setup-card stack-sm">
-          <p className="text-body-2 text-secondary">{"驗證櫃檯登入狀態中…"}</p>
-        </Card>
+      <div className="surface-customer c-page">
+        <StaffBar role="代客點餐" />
+        <div className="s-center" role="status">
+          {"驗證櫃檯登入狀態中…"}
+        </div>
       </div>
     );
   }
 
   if (guard.phase === "error") {
     return (
-      <div className="surface-tool counter-setup-shell">
-        <Card padding="lg" className="counter-setup-card stack-md">
-          <h1 className="text-headline-5">{"無法連線至伺服器"}</h1>
-          <p className="text-body-3 text-secondary">{guard.message}</p>
-          <Button variant="primary" size="glove" onClick={() => void verifyCounterSession()}>
+      <div className="surface-customer c-page">
+        <StaffBar role="代客點餐" />
+        <div className="c-state">
+          <div>{`無法連線至伺服器：${guard.message}`}</div>
+          <button
+            type="button"
+            className="c-btn c-btn--ink"
+            onClick={() => void verifyCounterSession()}
+          >
             {"重新載入"}
-          </Button>
-        </Card>
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="surface-tool">
-      <header className="counter-header">
-        <div className="container-tool counter-header__inner">
-          <div className="counter-brand">
-            <h1 className="counter-brand__title">{"代客點餐"}</h1>
-            <StatusPill tone="pickup" label="直接出取餐碼（免付款碼）" />
-          </div>
-          <a href="/counter" className="rondo-btn rondo-btn--secondary rondo-btn--md">
-            {"返回櫃檯總覽"}
-          </a>
-        </div>
-      </header>
+    <div className="surface-customer c-page">
+      <StaffBar role="代客點餐">
+        <a href="/counter" className="c-navbtn">
+          {"返回櫃檯"}
+        </a>
+      </StaffBar>
 
-      <main className="container-tool counter-main">
+      <main className="s-main">
         {submittedOrder !== null ? (
-          <div className="direct-result-wrap">
-            <Card as="section" padding="lg" className="stack-lg">
-              <div className="direct-result-hero">
-                <StatusPill tone="success" label="點餐完成・已收款並送往廚房" />
-                {submittedOrder.pickupCode !== null ? (
-                  <CodeBadge
-                    kind="pickup"
-                    code={submittedOrder.pickupCode}
-                    size="hero"
-                    solid
-                    showLabel
-                  />
-                ) : null}
-                <p className="text-headline-6">
-                  {"請口頭告知客人此取餐碼（已直接送往廚房製作並計入收款）"}
-                </p>
-              </div>
-
-              <div className="stack-sm">
-                <div className="row-between">
-                  <h2 className="text-headline-6">{"訂單明細"}</h2>
-                  <span className="counter-order-card__total">
-                    {formatCurrency(submittedOrder.total)}
-                  </span>
+          <div>
+            <div className="s-result">
+              <div className="s-result__what">{"點餐完成，已收款並送往廚房"}</div>
+              {submittedOrder.pickupCode !== null ? (
+                <div
+                  className="c-code c-code--pick"
+                  aria-label={`取餐碼 ${submittedOrder.pickupCode}`}
+                >
+                  {submittedOrder.pickupCode}
                 </div>
+              ) : null}
+              <div className="s-result__hint">{"請口頭告知客人此取餐碼"}</div>
+            </div>
 
-                <ul className="counter-order-items">
-                  {submittedOrder.items.map((item, index) => {
-                    const optionsText = formatSelectedOptions(item.selectedOptions);
-                    const trimmedNote = item.note.trim();
-                    return (
-                      <li
-                        key={`${submittedOrder.id}-${item.menuItemId}-${index}`}
-                        className="counter-order-item"
-                      >
-                        <div className="counter-order-item__head">
-                          <div className="row-wrap">
-                            <span className="counter-order-item__name">{item.name}</span>
-                            <span className="counter-order-item__qty">{`× ${item.qty}`}</span>
-                            {item.kitchen !== null ? (
-                              <span className="counter-kitchen-tag">{`廚房 ${item.kitchen}`}</span>
-                            ) : null}
-                          </div>
-                          <span className="counter-order-item__price">
-                            {formatCurrency(item.subtotal)}
-                          </span>
-                        </div>
-                        {optionsText.length > 0 ? (
-                          <div className="rondo-callout-modifier">{optionsText}</div>
-                        ) : null}
-                        {trimmedNote.length > 0 ? (
-                          <div className="rondo-callout-note">{`品項備註：${trimmedNote}`}</div>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                {submittedOrder.note.trim().length > 0 ? (
-                  <div className="rondo-callout-note">
-                    {`整單備註：${submittedOrder.note.trim()}`}
+            <h2 className="c-head">
+              {"訂單明細"}
+              <span className="s-hc">{formatCurrency(submittedOrder.total)}</span>
+            </h2>
+            <div className="c-list">
+              {submittedOrder.items.map((item, index) => {
+                const optionsText = formatSelectedOptions(item.selectedOptions);
+                const trimmedNote = item.note.trim();
+                return (
+                  <div
+                    key={`${submittedOrder.id}-${item.menuItemId}-${index}`}
+                    className="c-row c-row--line"
+                  >
+                    <div className="c-row__txt">
+                      <span className="c-row__name">
+                        {`${item.name} × ${item.qty}`}
+                        {item.kitchen !== null ? ` · 廚房 ${item.kitchen}` : ""}
+                      </span>
+                      {optionsText.length > 0 ? (
+                        <div className="c-row__opts">{optionsText}</div>
+                      ) : null}
+                      {trimmedNote.length > 0 ? (
+                        <div className="c-row__note">{`備註：${trimmedNote}`}</div>
+                      ) : null}
+                    </div>
+                    <span className="c-row__val">{formatCurrency(item.subtotal)}</span>
                   </div>
-                ) : null}
-              </div>
+                );
+              })}
+            </div>
 
-              <Button
-                variant="clay"
-                size="glove-lg"
-                fullWidth
-                onClick={handleNextCustomer}
-              >
+            {submittedOrder.note.trim().length > 0 ? (
+              <div className="s-cards">
+                <div className="s-memo">
+                  <b>{"整單備註："}</b>
+                  {submittedOrder.note.trim()}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="s-submit">
+              <button type="button" className="c-btn c-btn--clay" onClick={handleNextCustomer}>
                 {"繼續幫下一位點餐"}
-              </Button>
-            </Card>
+              </button>
+            </div>
           </div>
         ) : (
           <OrderFlow
