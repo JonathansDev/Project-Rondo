@@ -41,4 +41,6 @@ Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills
 - The shared rules file is `GEMINI.md`, not `AGENTS.md` (his call, 12-04).
 - Screens follow Vega's design system and Apple's HIG, fonts included (his call, 12-04).
 - The live site is served only at `rondo.jonathans.dev`; the `*.workers.dev` and preview addresses stay off (`wrangler.toml`) (his call, 12-04).
-- Unpaid-order spam is met by a counter button that voids orders unpaid for over 15 minutes and frees their payment codes, plus a site-wide cap of new unpaid orders per minute; the details wait on his approval of the spec change, see `Vega/Now.md` (his call, 12-04).
+- Unpaid-order spam is met by a counter button that voids orders unpaid for over 15 minutes and frees their payment codes, a site-wide cap of 60 new customer orders a minute with walk-ins excluded, and a per-IP limit inside the Worker, since the zone's one free Cloudflare rate-limit rule belongs to another project and stays untouched (his calls, 12-04 and 12-05; spec rules 8 and 9).
+- Screens follow the approved design sample `~/Vega/Other/Review/2026-12-04-Rondo-Design-Sample-Warm.html`: warm greys, inset grouped lists, the Bowl + Rondo lockup, Material Symbols Rounded icons, and one next-step button per staff order card (his calls, 12-04).
+- Agents sent for this project are Sonnet, or Haiku where he names it (his call, 12-04).
