@@ -99,9 +99,10 @@ theorem payOrder_advances_one_step (state nextState : DomainState) (orderId : St
           injection hpair with hst _
           subst hst
           have hoid : o.id = orderId := (findOrder_mem hfind).2
-          refine ⟨_, ?_, hwait, rfl, ?_⟩
+          refine ⟨_, ?_, hwait, ?_, ?_⟩
           · rw [← hoid]
             exact findOrder_upsertOrder_self state.orders _
+          · rfl
           · rw [hwait]
             rfl
 
@@ -123,12 +124,11 @@ theorem kitchenComplete_stays_making_or_advances_one_step
   · cases hstep
   · rename_i hne
     have hmaking : o.status = .making := eq_of_not_ne hne
-    dsimp only at hstep
     split at hstep
     · cases hstep
     · split at hstep
       · cases hstep
-      · dsimp only at hstep
+      · try dsimp only at hstep
         injection hstep with hpair
         injection hpair with hst _
         subst hst
@@ -159,14 +159,14 @@ theorem confirmOrder_advances_one_step (state nextState : DomainState) (orderId 
   · cases hstep
   · rename_i hne
     have hwc : o.status = .waiting_counter := eq_of_not_ne hne
-    dsimp only at hstep
     injection hstep with hpair
     injection hpair with hst _
     subst hst
     have hoid : o.id = orderId := (findOrder_mem hfind).2
-    refine ⟨_, ?_, hwc, rfl, ?_⟩
+    refine ⟨_, ?_, hwc, ?_, ?_⟩
     · rw [← hoid]
       exact findOrder_upsertOrder_self state.orders _
+    · rfl
     · rw [hwc]
       rfl
 
@@ -185,14 +185,14 @@ theorem completeOrder_advances_one_step (state nextState : DomainState) (orderId
   · cases hstep
   · rename_i hne
     have hrp : o.status = .ready_pickup := eq_of_not_ne hne
-    dsimp only at hstep
     injection hstep with hpair
     injection hpair with hst _
     subst hst
     have hoid : o.id = orderId := (findOrder_mem hfind).2
-    refine ⟨_, ?_, hrp, rfl, ?_⟩
+    refine ⟨_, ?_, hrp, ?_, ?_⟩
     · rw [← hoid]
       exact findOrder_upsertOrder_self state.orders _
+    · rfl
     · rw [hrp]
       rfl
 
@@ -249,24 +249,16 @@ theorem completed_has_no_forward_transition (state : DomainState) (fa : ForwardA
   cases fa with
   | pay orderId =>
     dsimp only [ForwardAction.targetOrderId] at hfind
-    unfold stepForward execPayOrder
-    rw [hfind]
-    simp [hcomp]
+    simp [stepForward, execPayOrder, hfind, hcomp]
   | kitchenComplete orderId k =>
     dsimp only [ForwardAction.targetOrderId] at hfind
-    unfold stepForward execKitchenComplete
-    rw [hfind]
-    simp [hcomp]
+    simp [stepForward, execKitchenComplete, hfind, hcomp]
   | confirm orderId =>
     dsimp only [ForwardAction.targetOrderId] at hfind
-    unfold stepForward execConfirmOrder
-    rw [hfind]
-    simp [hcomp]
+    simp [stepForward, execConfirmOrder, hfind, hcomp]
   | complete orderId =>
     dsimp only [ForwardAction.targetOrderId] at hfind
-    unfold stepForward execCompleteOrder
-    rw [hfind]
-    simp [hcomp]
+    simp [stepForward, execCompleteOrder, hfind, hcomp]
 
 /-! ## Property 2: Unpaid orders never appear in any kitchen list -/
 
@@ -415,10 +407,9 @@ theorem execCreateMenuItem_orders {state nextState : DomainState}
   · cases h
   · split at h
     · cases h
-    · dsimp only at h
-      split at h
+    · split at h
       · cases h
-      · dsimp only at h
+      · try dsimp only at h
         injection h with hpair
         injection hpair with hst _
         subst hst
@@ -471,8 +462,7 @@ theorem execUpdateMenuItemCost_orders {state nextState : DomainState} {itemId : 
       dsimp only at h
       split at h
       · cases h
-      · dsimp only at h
-        injection h with hpair
+      · injection h with hpair
         injection hpair with hst _
         subst hst
         rfl
@@ -506,8 +496,7 @@ theorem execSetActualCash_orders {state nextState : DomainState} {optAmount : Op
     dsimp only at h
     split at h
     · cases h
-    · dsimp only at h
-      injection h with hpair
+    · injection h with hpair
       injection hpair with hst _
       subst hst
       rfl
@@ -537,8 +526,7 @@ theorem execCreateOrder_preserves_orderTotalValid
             dsimp only at h
             split at h
             · cases h
-            · dsimp only at h
-              injection h with hpair
+            · injection h with hpair
               injection hpair with hst _
               subst hst
               have htot : prepared.total = itemsTotal prepared.snapshots :=
@@ -559,8 +547,7 @@ theorem execCreateDirectOrder_preserves_orderTotalValid
     dsimp only at h
     split at h
     · cases h
-    · dsimp only at h
-      injection h with hpair
+    · injection h with hpair
       injection hpair with hst _
       subst hst
       have htot : prepared.total = itemsTotal prepared.snapshots :=
@@ -613,12 +600,11 @@ theorem execKitchenComplete_preserves_orderTotalValid
     dsimp only at h
     split at h
     · cases h
-    · dsimp only at h
-      split at h
+    · split at h
       · cases h
       · split at h
         · cases h
-        · dsimp only at h
+        · try dsimp only at h
           injection h with hpair
           injection hpair with hst _
           subst hst
@@ -638,8 +624,7 @@ theorem execConfirmOrder_preserves_orderTotalValid
     dsimp only at h
     split at h
     · cases h
-    · dsimp only at h
-      injection h with hpair
+    · injection h with hpair
       injection hpair with hst _
       subst hst
       have hord : orderTotalValid order := hvalid order (findOrder_mem hfind).1
@@ -658,8 +643,7 @@ theorem execCompleteOrder_preserves_orderTotalValid
     dsimp only at h
     split at h
     · cases h
-    · dsimp only at h
-      injection h with hpair
+    · injection h with hpair
       injection hpair with hst _
       subst hst
       have hord : orderTotalValid order := hvalid order (findOrder_mem hfind).1
@@ -684,8 +668,7 @@ theorem execUndoOrder_preserves_orderTotalValid
       rw [hstStatus] at h; dsimp only at h
       split at h
       · cases h
-      · dsimp only at h
-        injection h with hpair
+      · injection h with hpair
         injection hpair with hst _
         subst hst
         exact allOrdersTotalValid_upsert hvalid hord
@@ -693,8 +676,7 @@ theorem execUndoOrder_preserves_orderTotalValid
       rw [hstStatus] at h; dsimp only at h
       split at h
       · cases h
-      · dsimp only at h
-        injection h with hpair
+      · injection h with hpair
         injection hpair with hst _
         subst hst
         exact allOrdersTotalValid_upsert hvalid hord
@@ -708,8 +690,7 @@ theorem execUndoOrder_preserves_orderTotalValid
         · cases h
         · split at h
           · cases h
-          · dsimp only at h
-            injection h with hpair
+          · injection h with hpair
             injection hpair with hst _
             subst hst
             exact allOrdersTotalValid_upsert hvalid hord
@@ -722,8 +703,7 @@ theorem execUndoOrder_preserves_orderTotalValid
         · cases h
         · split at h
           · cases h
-          · dsimp only at h
-            injection h with hpair
+          · injection h with hpair
             injection hpair with hst _
             subst hst
             exact allOrdersTotalValid_upsert hvalid hord
@@ -818,7 +798,8 @@ theorem orderTotal_eq_sum
           dsimp only at hstep
           injection hstep with hout
           subst hout
-          exact executePayload_preserves_orderTotalValid hvalid hexec
+          intro o hmem
+          exact executePayload_preserves_orderTotalValid hvalid hexec o hmem
 
 theorem runSteps_preserves_orderTotalValid (state : DomainState) (actions : List (Action × Nat))
     (hvalid : allOrdersTotalValid state) :
@@ -902,30 +883,30 @@ theorem idempotent_replay_preserves_state
   cases hval : validateActionId action.actionId with
   | none => rw [hval] at h₁; cases h₁
   | some cleanId =>
-    rw [hval] at h₁ ⊢
-    dsimp only at h₁ ⊢
+    rw [hval] at h₁
+    try dsimp only at h₁ ⊢
     cases hfind : findIdempotency state.idempotency cleanId with
     | some entry =>
       rw [hfind] at h₁
-      dsimp only at h₁
+      try dsimp only at h₁
       split at h₁
       · rename_i hpay
         injection h₁ with hout
         subst hout
-        dsimp only
+        try dsimp only
         rw [hfind]
         simp [hpay]
       · cases h₁
     | none =>
       rw [hfind] at h₁
-      dsimp only at h₁
+      try dsimp only at h₁
       cases hexec : executePayload state action.payload now₁ with
       | error e => rw [hexec] at h₁; cases h₁
       | ok pair =>
         rw [hexec] at h₁
         cases pair with
         | mk nextState res =>
-          dsimp only at h₁
+          try dsimp only at h₁
           injection h₁ with hout
           subst hout
           simp [findIdempotency]
@@ -941,31 +922,31 @@ theorem idempotent_conflict_rejected
   cases hval : validateActionId action₁.actionId with
   | none => rw [hval] at h₁; cases h₁
   | some cleanId =>
-    rw [hval] at h₁ ⊢
-    dsimp only at h₁ ⊢
+    rw [hval] at h₁
+    try dsimp only at h₁ ⊢
     cases hfind : findIdempotency state.idempotency cleanId with
     | some entry =>
       rw [hfind] at h₁
-      dsimp only at h₁
+      try dsimp only at h₁
       split at h₁
       · rename_i hpay
         injection h₁ with hout
         subst hout
-        dsimp only
+        try dsimp only
         rw [hfind]
         have hne : entry.payload ≠ action₂.payload := by rw [hpay]; exact hdiff
         simp [hne]
       · cases h₁
     | none =>
       rw [hfind] at h₁
-      dsimp only at h₁
+      try dsimp only at h₁
       cases hexec : executePayload state action₁.payload now₁ with
       | error e => rw [hexec] at h₁; cases h₁
       | ok pair =>
         rw [hexec] at h₁
         cases pair with
         | mk nextState res =>
-          dsimp only at h₁
+          try dsimp only at h₁
           injection h₁ with hout
           subst hout
           simp [findIdempotency, hdiff]
