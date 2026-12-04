@@ -1,13 +1,16 @@
 import {
   API_ERROR_CODES,
+  COUNTER_DIRECT_DEVICE_ID,
   MAX_ACTION_ID_LENGTH,
   MAX_CATEGORY_LENGTH,
   MAX_ITEM_QTY,
   MAX_MENU_NAME_LENGTH,
+  MAX_NEW_UNPAID_ORDERS_PER_WINDOW,
   MAX_NOTE_LENGTH,
   MAX_OPTION_LABEL_LENGTH,
   MAX_UNPAID_ORDERS_PER_DEVICE,
   MIN_ITEM_QTY,
+  NEW_ORDER_WINDOW_MS,
   PAYMENT_CODE_MAX,
   PAYMENT_CODE_MIN,
   PICKUP_CODE_START,
@@ -34,7 +37,7 @@ import {
   type SelectedOptionSnapshot,
   type StateChanges,
 } from "./types.ts";
-import { getPublicMenu } from "./views.ts";
+import { getPublicMenu, getVoidableOrders } from "./views.ts";
 
 export interface CreateOrderItemInput {
   readonly menuItemId: string;
@@ -62,6 +65,15 @@ export interface CreateDirectOrderInput {
 export interface PayOrderInput {
   readonly actionId: string;
   readonly orderId: string;
+}
+
+export interface VoidOverdueOrdersInput {
+  readonly actionId: string;
+}
+
+export interface VoidOverdueOrdersResult {
+  readonly voidedCount: number;
+  readonly voidedOrderIds: readonly string[];
 }
 
 export interface KitchenCompleteInput {
@@ -885,6 +897,31 @@ export function createOrder(
         );
       }
 
+      let newOrdersInWindow = 0;
+      let oldestInWindow = ctx.now;
+      for (const existingOrder of Object.values(state.orders)) {
+        if (
+          existingOrder.deviceId !== COUNTER_DIRECT_DEVICE_ID &&
+          ctx.now - existingOrder.createdAt < NEW_ORDER_WINDOW_MS
+        ) {
+          newOrdersInWindow += 1;
+          oldestInWindow = Math.min(oldestInWindow, existingOrder.createdAt);
+        }
+      }
+
+      if (newOrdersInWindow >= MAX_NEW_UNPAID_ORDERS_PER_WINDOW) {
+        return fail(
+          API_ERROR_CODES.ORDER_RATE_LIMITED,
+          "目前點餐人數較多，請稍候再試",
+          {
+            retryAfterSeconds: Math.max(
+              1,
+              Math.ceil((oldestInWindow + NEW_ORDER_WINDOW_MS - ctx.now) / 1000),
+            ),
+          },
+        );
+      }
+
       const allocated = allocatePaymentCode(
         state.orders,
         state.counters.nextPaymentCode,
@@ -1003,7 +1040,7 @@ export function createDirectOrder(
       const pickupCode = String(state.counters.nextPickupCode);
       const order: InternalOrder = {
         id: orderId,
-        deviceId: "counter_direct",
+        deviceId: COUNTER_DIRECT_DEVICE_ID,
         paymentCode: null,
         pickupCode,
         status: "making",
@@ -1416,6 +1453,60 @@ export function completeOrder(
   );
 }
 
+export function voidOverdueOrders(
+  state: DomainState,
+  input: VoidOverdueOrdersInput,
+  ctx: MutationContext,
+): MutationOutcome<VoidOverdueOrdersResult> {
+  return runIdempotentMutation(
+    state,
+    "void_overdue_orders",
+    input.actionId,
+    {},
+    ctx,
+    () => {
+      const targets = getVoidableOrders(state, ctx.now);
+      const voidedOrderIds = targets.map((order) => order.id);
+
+      const nextOrders: Record<string, InternalOrder> = { ...state.orders };
+      for (const order of targets) {
+        nextOrders[order.id] = { ...order, status: "voided" };
+      }
+
+      const event = buildAuditEvent(
+        state.counters.nextEventSeq,
+        ctx,
+        "void_overdue_orders",
+        null,
+        { voidedCount: voidedOrderIds.length, voidedOrderIds },
+      );
+
+      return {
+        ok: true,
+        data: {
+          nextState: {
+            ...state,
+            orders: nextOrders,
+            counters: {
+              ...state.counters,
+              nextEventSeq: state.counters.nextEventSeq + 1,
+            },
+          },
+          result: { voidedCount: voidedOrderIds.length, voidedOrderIds },
+          event,
+          changes: {
+            upsertedOrderIds: voidedOrderIds,
+            upsertedMenuItemIds: [],
+            countersChanged: true,
+            cashChanged: false,
+            settingsChanged: false,
+          },
+        },
+      };
+    },
+  );
+}
+
 function pickMostRecentDoneKitchen(status: OrderKitchenStatus): Kitchen | null {
   const aDone = status.A.required && status.A.done;
   const bDone = status.B.required && status.B.done;
@@ -1475,6 +1566,12 @@ export function undoOrder(
         return fail(
           API_ERROR_CODES.INVALID_STATE_TRANSITION,
           "訂單尚未付款，無法再往前復原",
+        );
+      }
+      if (fromStatus === "voided") {
+        return fail(
+          API_ERROR_CODES.INVALID_STATE_TRANSITION,
+          "已作廢的訂單無法復原，請客人重新點餐",
         );
       }
 

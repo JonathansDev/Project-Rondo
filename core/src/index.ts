@@ -1,6 +1,8 @@
 export {
   ALL_ROLES,
   API_ERROR_CODES,
+  COUNTER_COMPLETED_LIMIT,
+  COUNTER_DIRECT_DEVICE_ID,
   KITCHENS,
   LOCKOUT_MS,
   MAX_ACTION_ID_LENGTH,
@@ -8,12 +10,14 @@ export {
   MAX_ITEM_QTY,
   MAX_LOGIN_FAILURES,
   MAX_MENU_NAME_LENGTH,
+  MAX_NEW_UNPAID_ORDERS_PER_WINDOW,
   MAX_NOTE_LENGTH,
   MAX_OPTION_LABEL_LENGTH,
   MAX_PASSCODE_LENGTH,
   MAX_UNPAID_ORDERS_PER_DEVICE,
   MIN_ITEM_QTY,
   MIN_PASSCODE_LENGTH,
+  NEW_ORDER_WINDOW_MS,
   OPTION_SELECTION_TYPES,
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
@@ -89,6 +93,7 @@ export type {
   CounterMenuResponse,
   CounterOrderMutationResponse,
   CounterOrdersResponse,
+  CounterOverdueCountResponse,
   CounterSearchResponse,
   CreateDirectOrderRequest,
   CreateDirectOrderResponse,
@@ -120,6 +125,7 @@ export type {
   UpdateMenuItemRequest,
   UpdatePasscodeRequest,
   UpdatePasscodeResponse,
+  VoidOverdueOrdersResponse,
   WsChannel,
   WsClientMessage,
   WsServerMessage,
@@ -143,6 +149,7 @@ export {
   undoOrder,
   updateMenuItem,
   updateMenuItemCost,
+  voidOverdueOrders,
 } from "./engine.ts";
 
 export type {
@@ -167,6 +174,8 @@ export type {
   UndoOrderResult,
   UpdateMenuItemCostInput,
   UpdateMenuItemInput,
+  VoidOverdueOrdersInput,
+  VoidOverdueOrdersResult,
 } from "./engine.ts";
 
 export {
@@ -178,6 +187,7 @@ export {
   getMenuCategories,
   getPublicBoardView,
   getPublicMenu,
+  getVoidableOrders,
   parseCounterSearchQuery,
   searchCounterOrders,
   toAdminMenuItem,

@@ -2,6 +2,7 @@ import {
   API_ERROR_CODES,
   API_ROUTES,
   STAFF_ROLES,
+  UNPAID_SINK_MS,
   WS_CHANNELS,
   completeOrder,
   confirmOrder,
@@ -19,6 +20,7 @@ import {
   getMenuCategories,
   getPublicBoardView,
   getPublicMenu,
+  getVoidableOrders,
   kitchenComplete,
   payOrder,
   searchCounterOrders,
@@ -33,6 +35,7 @@ import {
   undoOrder,
   updateMenuItem,
   updateMenuItemCost,
+  voidOverdueOrders,
   type AdminEventsResponse,
   type AdminMenuMutationResponse,
   type AdminMenuResponse,
@@ -45,6 +48,7 @@ import {
   type CounterMenuResponse,
   type CounterOrderMutationResponse,
   type CounterOrdersResponse,
+  type CounterOverdueCountResponse,
   type CounterSearchResponse,
   type CreateDirectOrderResponse,
   type CreateOrderItemInput,
@@ -72,6 +76,7 @@ import {
   type SetupResponse,
   type StaffRole,
   type UpdatePasscodeResponse,
+  type VoidOverdueOrdersResponse,
   type WsChannel,
   type WsServerMessage,
   type WsSnapshotPayload,
@@ -548,6 +553,46 @@ export class RondoHub {
       const body: CounterOrdersResponse = {
         version: this.version,
         ...getCounterOrders(this.state, this.now()),
+      };
+      return jsonResponse(body, 200, headers);
+    }
+
+    if (method === "GET" && pathname === API_ROUTES.counterOverdueCount) {
+      const denied = this.requireStaff(session, ["counter"], headers);
+      if (denied !== null) {
+        return denied;
+      }
+      const body: CounterOverdueCountResponse = {
+        version: this.version,
+        count: getVoidableOrders(this.state, this.now()).length,
+        thresholdMs: UNPAID_SINK_MS,
+      };
+      return jsonResponse(body, 200, headers);
+    }
+
+    if (method === "POST" && pathname === API_ROUTES.counterVoidOverdue) {
+      const denied = this.requireStaff(session, ["counter"], headers);
+      if (denied !== null) {
+        return denied;
+      }
+      const payload = await readJsonObject(request);
+      if (payload === null) {
+        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
+      }
+      const actionId = payload["actionId"];
+      const res = this.runDomainMutation(
+        actionId,
+        "counter",
+        (state, ctx) => voidOverdueOrders(state, { actionId: actionId as string }, ctx),
+        ["counter", "customer", "admin"],
+      );
+      if (!res.ok) {
+        return errorResponse(res.error.code, res.error.message, res.error.details, headers);
+      }
+      const body: VoidOverdueOrdersResponse = {
+        version: res.version,
+        voidedCount: res.outcome.result.voidedCount,
+        deduplicated: res.outcome.deduplicated,
       };
       return jsonResponse(body, 200, headers);
     }

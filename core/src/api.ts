@@ -34,6 +34,8 @@ export const API_ROUTES = {
   adminAuth: "/api/settings/admin-password",
   counterOrders: "/api/counter/orders",
   counterDirectOrder: "/api/counter/orders/direct",
+  counterOverdueCount: "/api/counter/orders/overdue-count",
+  counterVoidOverdue: "/api/counter/orders/void-overdue",
   counterSearch: "/api/counter/search",
   counterMenu: "/api/counter/menu",
   counterCategories: "/api/counter/settings/categories",
@@ -163,6 +165,18 @@ export interface CounterOrdersResponse extends CounterOrdersView {
 export interface CounterOrderMutationResponse {
   readonly version: number;
   readonly order: CounterOrderView;
+  readonly deduplicated: boolean;
+}
+
+export interface CounterOverdueCountResponse {
+  readonly version: number;
+  readonly count: number;
+  readonly thresholdMs: number;
+}
+
+export interface VoidOverdueOrdersResponse {
+  readonly version: number;
+  readonly voidedCount: number;
   readonly deduplicated: boolean;
 }
 

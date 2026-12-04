@@ -1,4 +1,6 @@
 import {
+  COUNTER_COMPLETED_LIMIT,
+  COUNTER_DIRECT_DEVICE_ID,
   UNPAID_SINK_MS,
   type AdminMenuItem,
   type AdminOrderView,
@@ -121,6 +123,17 @@ function comparePaidFifo(a: InternalOrder, b: InternalOrder): number {
   return a.id.localeCompare(b.id);
 }
 
+function isUnpaidOverdue(order: InternalOrder, now: number): boolean {
+  return order.status === "waiting_payment" && now - order.createdAt > UNPAID_SINK_MS;
+}
+
+/** Customer orders unpaid for longer than the sink threshold; walk-in orders are never included. */
+export function getVoidableOrders(state: DomainState, now: number): InternalOrder[] {
+  return Object.values(state.orders).filter(
+    (order) => order.deviceId !== COUNTER_DIRECT_DEVICE_ID && isUnpaidOverdue(order, now),
+  );
+}
+
 export function toPublicMenuItem(item: InternalMenuItem): PublicMenuItem {
   return {
     id: item.id,
@@ -179,8 +192,7 @@ export function toCustomerOrder(order: InternalOrder): CustomerOrderView {
 }
 
 export function toCounterOrder(order: InternalOrder, now: number): CounterOrderView {
-  const isSunk =
-    order.status === "waiting_payment" && now - order.createdAt > UNPAID_SINK_MS;
+  const isSunk = isUnpaidOverdue(order, now);
   return {
     id: order.id,
     paymentCode: order.paymentCode,
@@ -290,8 +302,8 @@ export function getCustomerOrders(
   return Object.values(state.orders)
     .filter((order) => order.deviceId === deviceId)
     .sort((a, b) => {
-      const aActive = a.status !== "completed" ? 0 : 1;
-      const bActive = b.status !== "completed" ? 0 : 1;
+      const aActive = a.status !== "completed" && a.status !== "voided" ? 0 : 1;
+      const bActive = b.status !== "completed" && b.status !== "voided" ? 0 : 1;
       if (aActive !== bActive) {
         return aActive - bActive;
       }
@@ -330,12 +342,14 @@ export function getCounterOrders(
       case "completed":
         completed.push(order);
         break;
+      case "voided":
+        break;
     }
   }
 
   waitingPayment.sort((a, b) => {
-    const aSunk = now - a.createdAt > UNPAID_SINK_MS ? 1 : 0;
-    const bSunk = now - b.createdAt > UNPAID_SINK_MS ? 1 : 0;
+    const aSunk = isUnpaidOverdue(a, now) ? 1 : 0;
+    const bSunk = isUnpaidOverdue(b, now) ? 1 : 0;
     if (aSunk !== bSunk) {
       return aSunk - bSunk;
     }
@@ -379,7 +393,10 @@ export function getCounterOrders(
     making: making.map((order) => toCounterOrder(order, now)),
     waitingCounter: waitingCounter.map((order) => toCounterOrder(order, now)),
     readyPickup: readyPickup.map((order) => toCounterOrder(order, now)),
-    completed: completed.map((order) => toCounterOrder(order, now)),
+    completed: completed
+      .slice(0, COUNTER_COMPLETED_LIMIT)
+      .map((order) => toCounterOrder(order, now)),
+    completedTotal: completed.length,
   };
 }
 
@@ -416,7 +433,9 @@ export function getPublicBoardView(state: DomainState): PublicBoardView {
     }
     if (order.status === "making") {
       preparingOrders.push(order);
-    } else if (order.status === "waiting_counter" || order.status === "ready_pickup") {
+    } else if (order.status === "waiting_counter") {
+      preparingOrders.push(order);
+    } else if (order.status === "ready_pickup") {
       readyOrders.push(order);
     }
   }

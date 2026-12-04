@@ -70,6 +70,7 @@ function formatCsvRow(cells: readonly string[]): string {
 export function generateAdminReport(state: DomainState): AdminReport {
   let paidOrderCount = 0;
   let unpaidOrderCount = 0;
+  let voidedOrderCount = 0;
   let paidTotal = 0;
 
   const salesByMenuItem = new Map<string, { soldQty: number; revenue: number }>();
@@ -77,6 +78,10 @@ export function generateAdminReport(state: DomainState): AdminReport {
   for (const order of Object.values(state.orders)) {
     if (order.status === "waiting_payment") {
       unpaidOrderCount += 1;
+      continue;
+    }
+    if (order.status === "voided") {
+      voidedOrderCount += 1;
       continue;
     }
 
@@ -145,6 +150,7 @@ export function generateAdminReport(state: DomainState): AdminReport {
     actualCash,
     cashDifference,
     unpaidOrderCount,
+    voidedOrderCount,
     totalCost,
     totalGrossProfit,
     hasUnsetCosts,
@@ -208,6 +214,7 @@ export function generateReportCsv(state: DomainState): string {
     ]),
   );
   rows.push(formatCsvRow(["未付款訂單數", String(report.unpaidOrderCount)]));
+  rows.push(formatCsvRow(["已作廢訂單數", String(report.voidedOrderCount)]));
 
   return `${CSV_BOM}${rows.join("\r\n")}\r\n`;
 }

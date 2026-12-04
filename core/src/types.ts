@@ -4,6 +4,7 @@ export const ORDER_STATUSES = [
   "waiting_counter",
   "ready_pickup",
   "completed",
+  "voided",
 ] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -14,6 +15,7 @@ export const ORDER_STATUS_LABELS: Readonly<Record<OrderStatus, string>> = {
   waiting_counter: "待櫃檯確認",
   ready_pickup: "待取餐",
   completed: "已結束",
+  voided: "已作廢",
 };
 
 export const KITCHENS = ["A", "B"] as const;
@@ -38,6 +40,10 @@ export const MIN_ITEM_QTY = 1;
 export const MAX_ITEM_QTY = 20;
 export const MAX_UNPAID_ORDERS_PER_DEVICE = 3;
 export const UNPAID_SINK_MS = 15 * 60 * 1000;
+export const MAX_NEW_UNPAID_ORDERS_PER_WINDOW = 60;
+export const NEW_ORDER_WINDOW_MS = 60 * 1000;
+export const COUNTER_COMPLETED_LIMIT = 50;
+export const COUNTER_DIRECT_DEVICE_ID = "counter_direct";
 export const PAYMENT_CODE_MIN = 1;
 export const PAYMENT_CODE_MAX = 999;
 export const PICKUP_CODE_START = 1000;
@@ -66,6 +72,7 @@ export const API_ERROR_CODES = {
   ITEM_PAUSED: "ITEM_PAUSED",
   PRICE_MISMATCH: "PRICE_MISMATCH",
   MAX_UNPAID_ORDERS_REACHED: "MAX_UNPAID_ORDERS_REACHED",
+  ORDER_RATE_LIMITED: "ORDER_RATE_LIMITED",
   PAYMENT_CODE_EXHAUSTED: "PAYMENT_CODE_EXHAUSTED",
   ORDER_NOT_FOUND: "ORDER_NOT_FOUND",
   INVALID_STATE_TRANSITION: "INVALID_STATE_TRANSITION",
@@ -201,6 +208,7 @@ export type DomainActionType =
   | "confirm_order"
   | "complete_order"
   | "undo_order"
+  | "void_overdue_orders"
   | "create_menu_item"
   | "update_menu_item"
   | "update_menu_item_cost"
@@ -428,6 +436,7 @@ export interface CounterOrdersView {
   readonly waitingCounter: readonly CounterOrderView[];
   readonly readyPickup: readonly CounterOrderView[];
   readonly completed: readonly CounterOrderView[];
+  readonly completedTotal: number;
 }
 
 export type CounterSearchQuery =
@@ -463,6 +472,7 @@ export interface AdminReport {
   readonly actualCash: number | null;
   readonly cashDifference: number | null;
   readonly unpaidOrderCount: number;
+  readonly voidedOrderCount: number;
   readonly totalCost: number;
   readonly totalGrossProfit: number;
   readonly hasUnsetCosts: boolean;
