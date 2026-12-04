@@ -9,6 +9,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && npm run build:web",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.ts\"",
+    "test:differential": "node --disable-warning=ExperimentalWarning tests/differential.ts",
     "build:web": "next build web"
   },
   "dependencies": {

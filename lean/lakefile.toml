@@ -1,0 +1,10 @@
+name = "rondo"
+version = "0.1.0"
+defaultTargets = ["Rondo", "rondo-oracle"]
+
+[[lean_lib]]
+name = "Rondo"
+
+[[lean_exe]]
+name = "rondo-oracle"
+root = "Main"
