@@ -87,6 +87,27 @@
   font-size: 17px;
 }
 
+/* ---------- small layout helpers ---------- */
+.c-head.s-first {
+  margin-top: 8px;
+}
+
+.s-submit {
+  margin: 16px var(--c-margin) 0;
+}
+
+.s-submit .c-btn {
+  width: 100%;
+}
+
+.s-check {
+  color: var(--c-clay);
+}
+
+.s-centered {
+  text-align: center;
+}
+
 /* ---------- section heads ---------- */
 .s-hc {
   margin-left: 6px;

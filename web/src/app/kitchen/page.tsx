@@ -335,7 +335,7 @@ export default function KitchenPage() {
       <main className="s-main">
         {pendingSummary.length > 0 ? (
           <>
-            <h2 className="c-head" style={{ marginTop: 8 }}>
+            <h2 className="c-head s-first">
               {"待做總計"}
             </h2>
             <div className="c-list" aria-label="待做品項總量彙總">
