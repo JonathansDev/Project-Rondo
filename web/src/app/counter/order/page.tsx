@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { OrderFlow } from "@/components/OrderFlow";
 import { getSession, type CounterOrderView } from "@/lib/api";
-import { formatCurrency, formatSelectedOptions } from "@/lib/format";
+import { formatCurrency, formatSelectedOptions, kitchenName } from "@/lib/format";
 import { StaffBar } from "../../staff/StaffBar";
 
 type SessionGuardState =
@@ -119,7 +119,7 @@ export default function CounterDirectOrderPage() {
                     <div className="c-row__txt">
                       <span className="c-row__name">
                         {`${item.name} × ${item.qty}`}
-                        {item.kitchen !== null ? ` · 廚房 ${item.kitchen}` : ""}
+                        {item.kitchen !== null ? ` · ${kitchenName(item.kitchen)}` : ""}
                       </span>
                       {optionsText.length > 0 ? (
                         <div className="c-row__opts">{optionsText}</div>

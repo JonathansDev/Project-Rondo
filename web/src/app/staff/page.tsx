@@ -12,6 +12,7 @@ import {
   type SessionResponse,
   type StaffRole,
 } from "@/lib/api";
+import { kitchenName } from "@/lib/format";
 import { StaffBar } from "./StaffBar";
 
 interface RoleOption {
@@ -22,15 +23,15 @@ interface RoleOption {
 
 const ROLE_OPTIONS: readonly RoleOption[] = [
   { value: "counter", label: "櫃檯", hint: "收款與菜單" },
-  { value: "kitchen_a", label: "廚房 A", hint: "A 區出餐" },
-  { value: "kitchen_b", label: "廚房 B", hint: "B 區出餐" },
+  { value: "kitchen_a", label: kitchenName("A"), hint: "出餐" },
+  { value: "kitchen_b", label: kitchenName("B"), hint: "出餐" },
   { value: "admin", label: "管理頁", hint: "成本與報表" },
 ];
 
 const ROLE_LABELS: Readonly<Record<StaffRole, string>> = {
   counter: "櫃檯",
-  kitchen_a: "廚房 A",
-  kitchen_b: "廚房 B",
+  kitchen_a: kitchenName("A"),
+  kitchen_b: kitchenName("B"),
   admin: "管理頁",
 };
 

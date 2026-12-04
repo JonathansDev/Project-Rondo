@@ -8,6 +8,7 @@ import {
   formatElapsedMinutes,
   formatSelectedOptions,
   formatTime,
+  kitchenName,
 } from "@/lib/format";
 
 export interface OrderCardProps {
@@ -77,12 +78,12 @@ export function OrderCard({
             {isSunk ? <span className="s-tag s-tag--pay">{"已超過 15 分鐘"}</span> : null}
             {showKitchenProgress && order.kitchenStatus.A.required ? (
               <span className={`s-tag${order.kitchenStatus.A.done ? " s-tag--pick" : ""}`}>
-                {order.kitchenStatus.A.done ? "廚房 A：已完成" : "廚房 A：製作中"}
+                {`${kitchenName("A")}：${order.kitchenStatus.A.done ? "已完成" : "製作中"}`}
               </span>
             ) : null}
             {showKitchenProgress && order.kitchenStatus.B.required ? (
               <span className={`s-tag${order.kitchenStatus.B.done ? " s-tag--pick" : ""}`}>
-                {order.kitchenStatus.B.done ? "廚房 B：已完成" : "廚房 B：製作中"}
+                {`${kitchenName("B")}：${order.kitchenStatus.B.done ? "已完成" : "製作中"}`}
               </span>
             ) : null}
           </div>
@@ -108,7 +109,7 @@ export function OrderCard({
                 {item.name}
                 {" "}
                 <span className="s-line__qty">{`× ${item.qty}`}</span>
-                {item.kitchen !== null ? ` · 廚房 ${item.kitchen}` : ""}
+                {item.kitchen !== null ? ` · ${kitchenName(item.kitchen)}` : ""}
               </div>
               {optionsText.length > 0 ? <div className="s-line__opt">{optionsText}</div> : null}
               {trimmedNote.length > 0 ? (

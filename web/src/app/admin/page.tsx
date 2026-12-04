@@ -21,7 +21,7 @@ import {
   type AdminReportItem,
   type Kitchen,
 } from "@/lib/api";
-import { formatCurrency, formatSignedCurrency } from "@/lib/format";
+import { formatCurrency, formatSignedCurrency, kitchenName } from "@/lib/format";
 import { useRondoRealtime, type SnapshotForChannel } from "@/lib/ws";
 import { StaffBar } from "../staff/StaffBar";
 
@@ -689,7 +689,7 @@ export default function AdminPage() {
                             {row.paused ? <StatusPill tone="neutral" label="已暫停" /> : null}
                           </td>
                           <td>{row.price === null ? "—" : formatCurrency(row.price)}</td>
-                          <td>{`廚房 ${row.kitchen}`}</td>
+                          <td>{kitchenName(row.kitchen)}</td>
                           <td>
                             <span className="s-stat-row__edit">
                               <label htmlFor={`cost-${row.id}`} className="sr-only">

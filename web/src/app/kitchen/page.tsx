@@ -14,7 +14,7 @@ import {
   type Kitchen,
   type KitchenOrderView,
 } from "@/lib/api";
-import { formatElapsedMinutes, formatTime } from "@/lib/format";
+import { formatElapsedMinutes, formatTime, kitchenName } from "@/lib/format";
 import { useRondoRealtime, type SnapshotForChannel } from "@/lib/ws";
 import { StaffBar } from "../staff/StaffBar";
 import { useActionLock } from "../staff/useActionLock";
@@ -304,12 +304,12 @@ export default function KitchenPage() {
     router.replace("/staff");
   };
 
-  const kitchenTitle = kitchen === "A" ? "廚房 A" : "廚房 B";
+  const kitchenTitle = kitchenName(kitchen);
 
   if (loading || !authorized) {
     return (
       <div className="surface-customer c-page">
-        <StaffBar role="廚房" />
+        <StaffBar role="Meat／Soda" />
         <div className="s-center" role="status" aria-live="polite">
           {"載入廚房清單中..."}
         </div>

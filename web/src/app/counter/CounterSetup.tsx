@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Button, Card, useToast } from "@/components";
 import { completeFirstSetup, MIN_PASSCODE_LENGTH } from "@/lib/api";
+import { kitchenName } from "@/lib/format";
 
 export interface CounterSetupProps {
   readonly onSetupComplete: () => Promise<void> | void;
@@ -135,7 +136,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
           <div className="stack-sm">
             <div className="rondo-field">
               <label htmlFor="setup-kitchen-passcode" className="rondo-field-label">
-                {`廚房 A／B 共用通行碼（至少 ${MIN_PASSCODE_LENGTH} 位數）`}
+                {`${kitchenName("A")}／${kitchenName("B")} 共用通行碼（至少 ${MIN_PASSCODE_LENGTH} 位數）`}
               </label>
               <input
                 id="setup-kitchen-passcode"

@@ -36,7 +36,7 @@ import {
   type CounterOrdersView,
   type Kitchen,
 } from "@/lib/api";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, kitchenName } from "@/lib/format";
 import { useRondoRealtime } from "@/lib/ws";
 import { StaffBar } from "../staff/StaffBar";
 import { useActionLock } from "../staff/useActionLock";
@@ -602,7 +602,7 @@ export default function CounterPage() {
             ? `已復原回待付款（付款碼 ${res.data.order.paymentCode}，原取餐碼已作廢）`
             : "已復原回待付款（原取餐碼已作廢）";
       } else if (targetKitchen !== undefined) {
-        defaultMsg = `已復原廚房 ${targetKitchen} 完成狀態`;
+        defaultMsg = `已復原 ${kitchenName(targetKitchen)} 完成狀態`;
       } else if (res.data.order.status === "waiting_counter") {
         defaultMsg = "已復原回待櫃檯確認";
       } else if (res.data.order.status === "ready_pickup") {
@@ -792,7 +792,7 @@ export default function CounterPage() {
                 loading={undoBusy}
                 onClick={() => void handleExecuteUndo(order, kitchen)}
               >
-                {`復原廚房 ${kitchen} 完成（退回製作中）`}
+                {`復原 ${kitchenName(kitchen)} 完成（退回製作中）`}
               </Button>
             ))}
             {doneKitchens.length > 1 ? (
@@ -828,7 +828,7 @@ export default function CounterPage() {
                   loading={undoBusy}
                   onClick={() => void handleExecuteUndo(order, kitchen)}
                 >
-                  {`復原廚房 ${kitchen} 完成`}
+                  {`復原 ${kitchenName(kitchen)} 完成`}
                 </Button>
               ))}
             </div>
