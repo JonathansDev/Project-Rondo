@@ -1,6 +1,18 @@
 export { Button } from "./Button";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./Button";
 
+export { Bowl, BowlDefs, Lockup } from "./Brand";
+export type { LockupProps } from "./Brand";
+
+export { CustomerBar } from "./CustomerBar";
+export type { CustomerBarProps } from "./CustomerBar";
+
+export { Icon } from "./Icon";
+export type { IconName, IconProps } from "./Icon";
+
+export { Sheet } from "./Sheet";
+export type { SheetProps } from "./Sheet";
+
 export { CodeBadge } from "./CodeBadge";
 export type { CodeBadgeProps, CodeBadgeSize, CodeKind } from "./CodeBadge";
 

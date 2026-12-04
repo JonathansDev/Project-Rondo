@@ -2,319 +2,197 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Card, CodeBadge, ConnectionBanner, Modal, StatusPill } from "@/components";
+import { ConnectionBanner, CustomerBar, Icon } from "@/components";
 import {
   getMyOrders,
   type CustomerOrderView,
   type OrderStatus,
   type PublicBoardView,
 } from "@/lib/api";
-import { formatCurrency, formatSelectedOptions, formatTime } from "@/lib/format";
-import { isAudioUnlocked, playPickupAlert, unlockAudio } from "@/lib/sound";
+import { formatOptionLabels, formatTime } from "@/lib/format";
 import { useRondoRealtime, type SnapshotForChannel } from "@/lib/ws";
 
-const BOARD_PAGE_STYLES = `
-.rondo-board-shell {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
+/** Vibration pattern in milliseconds (vibrate, pause, ...) for the pickup alert. */
+const PICKUP_VIBRATION_PATTERN: readonly number[] = [300, 120, 300, 120, 600];
+
+type CodeKind = "pay" | "pick";
+
+interface TrackedCode {
+  readonly code: string;
+  readonly kind: CodeKind;
 }
 
-.rondo-pickup-alert-banner {
-  width: 100%;
-  background-color: var(--color-pickup-alert-bg);
-  color: var(--color-pickup-alert-fg);
-  padding: var(--space-5) var(--space-4);
-  border-bottom: 2px solid var(--color-code-pickup-border);
+interface OwnOrderView {
+  readonly what: string;
+  readonly step: string;
+  readonly cardClass: string;
+  readonly code: TrackedCode | null;
 }
 
-@media (min-width: 768px) {
-  .rondo-pickup-alert-banner {
-    padding: var(--space-6) var(--space-8);
+/** Own orders are listed ready first, then cooking, then unpaid, then voided. */
+const STATUS_RANK: Readonly<Record<OrderStatus, number>> = {
+  ready_pickup: 0,
+  waiting_counter: 1,
+  making: 1,
+  waiting_payment: 2,
+  voided: 3,
+  completed: 4,
+};
+
+function itemsText(order: CustomerOrderView): string {
+  return order.items
+    .map((item) => {
+      const options = formatOptionLabels(item.selectedOptions);
+      const suffix = options.length > 0 ? "（" + options + "）" : "";
+      return item.name + suffix + " × " + item.qty;
+    })
+    .join(" · ");
+}
+
+/** Chooses the single code an order shows right now, and its wording. */
+function describeOwnOrder(order: CustomerOrderView): OwnOrderView {
+  const pick = (cardClass: string, step: string): OwnOrderView => ({
+    what: "取餐碼",
+    step,
+    cardClass,
+    code: order.pickupCode === null ? null : { code: order.pickupCode, kind: "pick" },
+  });
+  switch (order.status) {
+    case "waiting_payment":
+      return {
+        what: "付款碼",
+        step: `請到櫃檯付款 $${order.total}`,
+        cardClass: "unpaid",
+        code: order.paymentCode === null ? null : { code: order.paymentCode, kind: "pay" },
+      };
+    case "making":
+      return pick("making", "製作中");
+    case "waiting_counter":
+      return pick("almost", "快要完成囉");
+    case "ready_pickup":
+      return pick("ready", "請到櫃檯取餐");
+    case "voided":
+      return { what: "已作廢", step: "", cardClass: "", code: null };
+    case "completed":
+      return pick("", "已取餐");
   }
 }
 
-.rondo-pickup-alert-inner {
-  width: 100%;
-  max-width: var(--width-public-max);
-  margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+/** Becomes true one commit after `ready` first turns true, so content that arrived with the first data does not animate. */
+function useSettledAfter(ready: boolean): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (ready) {
+      setSettled(true);
+    }
+  }, [ready]);
+  return settled;
 }
 
-.rondo-pickup-alert-headline {
-  font-size: var(--text-headline-4);
-  font-weight: var(--weight-bold);
-  color: var(--color-pickup-alert-fg);
-}
-
-.rondo-pickup-alert-sub {
-  font-size: var(--text-body-3);
-  color: var(--color-pickup-alert-muted);
-}
-
-.rondo-pickup-alert-items {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background-color: rgb(0 0 0 / 18%);
-  color: var(--color-pickup-alert-fg);
-}
-
-.rondo-board-topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-block: var(--space-4);
-  border-bottom: 1px solid var(--border-secondary);
-}
-
-.rondo-board-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.rondo-nav-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--target-min);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-full);
-  border: 1px solid var(--button-tertiary-border);
-  background-color: var(--button-tertiary-bg);
-  color: var(--button-tertiary-fg);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--duration-hover) ease-in-out;
-}
-
-.rondo-nav-pill:hover {
-  background-color: var(--button-tertiary-hover);
-}
-
-.rondo-my-orders-section {
-  padding-block: var(--space-5) var(--space-3);
-}
-
-.rondo-my-orders-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-4);
-}
-
-@media (min-width: 768px) {
-  .rondo-my-orders-grid--multi {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/** Shows a code; when the code changes, the old one leaves upward and the new one springs in. */
+function CodeMorph({ code }: { readonly code: TrackedCode }) {
+  const [tracked, setTracked] = useState<TrackedCode>(code);
+  const [outgoing, setOutgoing] = useState<TrackedCode | null>(null);
+  if (tracked.code !== code.code || tracked.kind !== code.kind) {
+    setOutgoing(tracked);
+    setTracked(code);
   }
-}
-
-.rondo-own-order-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.rondo-own-order-items {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-tertiary);
-}
-
-.rondo-own-order-item-meta {
-  font-size: var(--text-caption);
-  color: var(--text-secondary);
-}
-
-.rondo-board-main {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  padding-block: var(--space-5) var(--space-8);
-}
-
-.rondo-board-main--fullscreen {
-  padding-block: var(--space-5) var(--space-6);
-}
-
-.rondo-board-columns {
-  flex: 1 1 auto;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-5);
-}
-
-@media (min-width: 768px) {
-  .rondo-board-columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-6);
-  }
-}
-
-.rondo-tray-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-secondary);
-}
-
-.rondo-tray-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-tertiary);
-}
-
-.rondo-tray-count {
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-tertiary);
-}
-
-.rondo-ice-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  grid-auto-flow: row;
-  gap: var(--space-3);
-  align-content: start;
-}
-
-.rondo-ice-grid--fullscreen {
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: var(--space-4);
-}
-
-.rondo-ice-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-height: 76px;
-  padding: var(--space-3) var(--space-2);
-  border-radius: var(--radius-md);
-  border: 1.5px solid var(--color-code-pickup-border);
-  background-color: var(--color-code-pickup-bg);
-  color: var(--color-code-pickup);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-bold);
-  font-size: var(--text-headline-4);
-  line-height: 1.1;
-  text-align: center;
-}
-
-.rondo-ice-grid--fullscreen .rondo-ice-cell {
-  min-height: 92px;
-  font-size: var(--text-headline-3);
-}
-
-.rondo-ice-cell--ready {
-  border-color: var(--color-code-pickup-solid-bg);
-}
-
-.rondo-ice-cell--own {
-  background-color: var(--color-board-own-bg);
-  color: var(--color-board-own-fg);
-  border-color: var(--color-board-own-ring);
-  box-shadow: 0 0 0 3px var(--color-board-own-ring);
-}
-
-.rondo-ice-cell-own-tag {
-  font-family: var(--font-sans);
-  font-size: var(--text-small);
-  font-weight: var(--weight-bold);
-  line-height: 1;
-}
-
-.rondo-tray-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 140px;
-  color: var(--text-tertiary);
-  font-size: var(--text-body-3);
-}
-`;
-
-function isPickupAlertStatus(status: OrderStatus): boolean {
-  return status === "waiting_counter" || status === "ready_pickup";
-}
-
-function renderOrderItemsList(order: CustomerOrderView, invertForAlert = false) {
   return (
-    <div className={invertForAlert ? "rondo-pickup-alert-items" : "rondo-own-order-items"}>
-      {order.items.map((item, idx) => {
-        const optionText = formatSelectedOptions(item.selectedOptions);
-        return (
-          <div key={`${order.id}-${item.menuItemId}-${idx}`} className="stack-xs">
-            <div className="row-between">
-              <span className="text-body-3" style={{ fontWeight: "var(--weight-medium)" }}>
-                {item.name} × {item.qty}
-              </span>
-              <span className="text-body-3 tabular-nums">{formatCurrency(item.subtotal)}</span>
-            </div>
-            {optionText.length > 0 ? (
-              <div
-                className={invertForAlert ? "text-caption" : "rondo-own-order-item-meta"}
-                style={invertForAlert ? { color: "var(--color-pickup-alert-muted)" } : undefined}
-              >
-                {optionText}
-              </div>
-            ) : null}
-            {item.note.length > 0 ? (
-              <div
-                className={invertForAlert ? "text-caption" : "rondo-callout-note"}
-                style={invertForAlert ? { color: "var(--color-pickup-alert-fg)" } : undefined}
-              >
-                {`品項備註：${item.note}`}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
-      {order.note.length > 0 ? (
-        <div
-          className={invertForAlert ? "text-caption" : "rondo-callout-note"}
-          style={invertForAlert ? { color: "var(--color-pickup-alert-fg)" } : undefined}
-        >
-          {`訂單備註：${order.note}`}
+    <div className="c-order__codebox">
+      {outgoing !== null ? (
+        <div className={`c-code c-code--${outgoing.kind} out`} aria-hidden="true">
+          {outgoing.code}
         </div>
       ) : null}
+      <div
+        className={`c-code c-code--${code.kind}${outgoing !== null ? " in" : ""}`}
+        aria-label={`${code.kind === "pay" ? "付款碼" : "取餐碼"} ${code.code}`}
+        onAnimationEnd={() => setOutgoing(null)}
+      >
+        {code.code}
+      </div>
+    </div>
+  );
+}
+
+function OwnOrderCard({
+  order,
+  animate,
+}: {
+  readonly order: CustomerOrderView;
+  readonly animate: boolean;
+}) {
+  const [enter] = useState(animate);
+  const view = describeOwnOrder(order);
+
+  if (order.status === "voided") {
+    return (
+      <div className={`c-order c-order--voided${enter ? " enter" : ""}`}>
+        <div className="c-order__top">
+          <span className="c-order__what">{view.what}</span>
+        </div>
+        <p className="c-order__step">{"訂單已逾時作廢，請重新點餐"}</p>
+        <Link href="/order" className="c-order__voided-link">
+          <Icon name="restaurant" />
+          {"重新點餐"}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`c-order ${view.cardClass}${enter ? " enter" : ""}`}>
+      <div className="c-order__top">
+        <span className="c-order__what">{view.what}</span>
+        <span className="c-order__step">{view.step}</span>
+      </div>
+      {view.code !== null ? <CodeMorph code={view.code} /> : null}
+      <div className="c-order__items">{itemsText(order)}</div>
+      {view.code !== null ? <div className="c-order__hint">{"建議截圖保存號碼"}</div> : null}
+    </div>
+  );
+}
+
+function BoardTile({
+  code,
+  kind,
+  own,
+  animate,
+}: {
+  readonly code: string;
+  readonly kind: "ready" | "making";
+  readonly own: boolean;
+  readonly animate: boolean;
+}) {
+  const [enter] = useState(animate);
+  const label = kind === "ready" ? "請取餐取餐碼" : "準備中取餐碼";
+  return (
+    <div
+      className={`c-tile c-tile--${kind}${own ? " me" : ""}${enter ? " enter" : ""}`}
+      aria-label={own ? `${label} ${code}（您的訂單）` : `${label} ${code}`}
+    >
+      {code}
     </div>
   );
 }
 
 export default function CallBoardPage() {
   const [board, setBoard] = useState<PublicBoardView>({ preparing: [], ready: [] });
+  const [boardSeen, setBoardSeen] = useState<boolean>(false);
   const [orders, setOrders] = useState<readonly CustomerOrderView[]>([]);
   const [deviceReady, setDeviceReady] = useState<boolean>(false);
-  const [audioReady, setAudioReady] = useState<boolean>(false);
-  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [doneOpen, setDoneOpen] = useState<boolean>(false);
+  const [alertQueue, setAlertQueue] = useState<readonly string[]>([]);
+  const [lastAlert, setLastAlert] = useState<CustomerOrderView | null>(null);
 
   const customerVersionRef = useRef<number>(-1);
   const initializedOrdersRef = useRef<boolean>(false);
   const prevStatusByIdRef = useRef<Map<string, OrderStatus>>(new Map());
   const alertedOrderIdsRef = useRef<Set<string>>(new Set());
   const refreshInFlightRef = useRef<boolean>(false);
+
+  const ordersSettled = useSettledAfter(deviceReady);
+  const boardSettled = useSettledAfter(boardSeen);
 
   const applyOrders = useCallback(
     (nextOrders: readonly CustomerOrderView[], nextVersion: number) => {
@@ -329,7 +207,7 @@ export default function CallBoardPage() {
         const initialMap = new Map<string, OrderStatus>();
         for (const order of nextOrders) {
           initialMap.set(order.id, order.status);
-          if (isPickupAlertStatus(order.status)) {
+          if (order.status === "ready_pickup") {
             alertedOrderIdsRef.current.add(order.id);
           }
         }
@@ -337,27 +215,27 @@ export default function CallBoardPage() {
         return;
       }
 
-      let shouldRing = false;
+      const newlyReady: string[] = [];
       const nextMap = new Map<string, OrderStatus>();
       for (const order of nextOrders) {
         const prevStatus = prevStatusByIdRef.current.get(order.id);
         nextMap.set(order.id, order.status);
-        if (!isPickupAlertStatus(order.status)) {
+        if (order.status !== "ready_pickup") {
           alertedOrderIdsRef.current.delete(order.id);
           continue;
         }
-        if (
-          (prevStatus === undefined || !isPickupAlertStatus(prevStatus)) &&
-          !alertedOrderIdsRef.current.has(order.id)
-        ) {
+        if (prevStatus !== "ready_pickup" && !alertedOrderIdsRef.current.has(order.id)) {
           alertedOrderIdsRef.current.add(order.id);
-          shouldRing = true;
+          newlyReady.push(order.id);
         }
       }
       prevStatusByIdRef.current = nextMap;
 
-      if (shouldRing) {
-        playPickupAlert();
+      if (newlyReady.length > 0) {
+        setAlertQueue((prev) => [...prev, ...newlyReady]);
+        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+          navigator.vibrate([...PICKUP_VIBRATION_PATTERN]);
+        }
       }
     },
     [],
@@ -388,7 +266,6 @@ export default function CallBoardPage() {
   );
 
   useEffect(() => {
-    setAudioReady(isAudioUnlocked());
     const controller = new AbortController();
     void refreshFromHttp(controller.signal);
 
@@ -411,6 +288,7 @@ export default function CallBoardPage() {
     (snapshot: SnapshotForChannel<"customer">, version: number) => {
       if (version >= customerVersionRef.current) {
         setBoard(snapshot.board);
+        setBoardSeen(true);
       }
       applyOrders(snapshot.orders, version);
     },
@@ -431,13 +309,13 @@ export default function CallBoardPage() {
     void refreshFromHttp();
   }, [customerWs, refreshFromHttp]);
 
-  const handleUnlockAudio = async (): Promise<void> => {
-    const unlocked = await unlockAudio();
-    setAudioReady(unlocked || isAudioUnlocked());
-  };
-
-  const activeOrders = useMemo(
-    () => orders.filter((order) => order.status !== "completed"),
+  const shownOrders = useMemo(
+    () =>
+      orders
+        .map((order, index) => ({ order, index }))
+        .filter(({ order }) => order.status !== "completed")
+        .sort((a, b) => STATUS_RANK[a.order.status] - STATUS_RANK[b.order.status] || a.index - b.index)
+        .map(({ order }) => order),
     [orders],
   );
 
@@ -446,241 +324,152 @@ export default function CallBoardPage() {
     [orders],
   );
 
-  const pickupAlertOrders = useMemo(
-    () => activeOrders.filter((order) => isPickupAlertStatus(order.status)),
-    [activeOrders],
-  );
-
-  const regularActiveOrders = useMemo(
-    () => activeOrders.filter((order) => !isPickupAlertStatus(order.status)),
-    [activeOrders],
-  );
-
   const ownPickupCodes = useMemo(() => {
     const set = new Set<string>();
-    for (const order of activeOrders) {
-      if (order.pickupCode !== null) {
+    for (const order of shownOrders) {
+      if (order.pickupCode !== null && order.status !== "voided") {
         set.add(order.pickupCode);
       }
     }
     return set;
-  }, [activeOrders]);
+  }, [shownOrders]);
 
-  const hasActiveOrders = activeOrders.length > 0;
+  const alertOrder = useMemo(() => {
+    for (const id of alertQueue) {
+      const order = orders.find(
+        (candidate) =>
+          candidate.id === id && candidate.status === "ready_pickup" && candidate.pickupCode !== null,
+      );
+      if (order) {
+        return order;
+      }
+    }
+    return null;
+  }, [alertQueue, orders]);
+
+  // Keeps the last alert's content on screen while the alert slides away.
+  if (alertOrder !== null && alertOrder !== lastAlert) {
+    setLastAlert(alertOrder);
+  }
+  const alertOpen = alertOrder !== null;
+  const alertContent = alertOrder ?? lastAlert;
+
+  useEffect(() => {
+    if (!alertOpen) {
+      return;
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [alertOpen]);
+
+  const dismissAlert = (): void => {
+    if (alertOrder === null) {
+      return;
+    }
+    const dismissedId = alertOrder.id;
+    setAlertQueue((prev) => prev.filter((id) => id !== dismissedId));
+  };
 
   return (
-    <div className="surface-public rondo-board-shell">
-      <style>{BOARD_PAGE_STYLES}</style>
+    <div className="surface-customer c-page">
       <ConnectionBanner status={connectionStatus} onRetry={handleRetryConnection} />
+      <CustomerBar switchHref="/order" switchLabel="點餐" switchIcon="restaurant" />
 
-      {pickupAlertOrders.map((order) => (
-        <section
-          key={order.id}
-          className="rondo-pickup-alert-banner"
-          role="alert"
-          aria-live="assertive"
-        >
-          <div className="rondo-pickup-alert-inner">
-            <div className="row-between" style={{ flexWrap: "wrap" }}>
-              <div className="stack-xs">
-                <span className="rondo-pickup-alert-headline">
-                  {"您的訂單即將完成，請前往現場取餐"}
-                </span>
-                <span className="rondo-pickup-alert-sub">
-                  {`狀態：${order.status === "ready_pickup" ? "待取餐" : "待櫃檯確認"} • 總金額 ${formatCurrency(order.total)}`}
-                </span>
-              </div>
-              {order.pickupCode ? (
-                <div className="stack-xs" style={{ alignItems: "flex-start" }}>
-                  <CodeBadge kind="pickup" code={order.pickupCode} size="hero" showLabel />
-                  <span className="rondo-pickup-alert-sub">{"建議截圖保存取餐碼"}</span>
-                </div>
-              ) : null}
-            </div>
-            {renderOrderItemsList(order, true)}
-          </div>
-        </section>
-      ))}
+      <main className="c-col" aria-label="叫號看板">
+        <h2 className="c-head" style={{ marginTop: 8 }}>
+          {"我的訂單"}
+        </h2>
+        <div className="c-mine">
+          {shownOrders.length === 0 ? (
+            <div className="c-empty">{"目前沒有進行中的訂單"}</div>
+          ) : (
+            shownOrders.map((order) => (
+              <OwnOrderCard key={order.id} order={order} animate={ordersSettled} />
+            ))
+          )}
+        </div>
 
-      <div className="container-public">
-        <header className="rondo-board-topbar">
-          <div className="row-wrap">
-            <h1 className="text-headline-4">{"叫號看板"}</h1>
-            {hasActiveOrders && !audioReady ? (
-              <Button variant="secondary" size="sm" onClick={() => void handleUnlockAudio()}>
-                {"開啟取餐提示音"}
-              </Button>
-            ) : null}
-          </div>
-          <nav className="rondo-board-nav" aria-label="頁面導覽">
-            <Link href="/order" className="rondo-nav-pill">
-              {hasActiveOrders ? "繼續點餐" : "開始點餐"}
-            </Link>
-            <Link href="/" className="rondo-nav-pill">
-              {"首頁"}
-            </Link>
-            {completedOrders.length > 0 ? (
-              <button
-                type="button"
-                className="rondo-nav-pill"
-                onClick={() => setHistoryOpen(true)}
-              >
-                {`已完成 (${completedOrders.length})`}
-              </button>
-            ) : null}
-          </nav>
-        </header>
-      </div>
-
-      {regularActiveOrders.length > 0 ? (
-        <section
-          className="container-public rondo-my-orders-section"
-          aria-label="我的進行中訂單"
-        >
-          <div className="stack-sm">
-            <h2 className="text-headline-6">{"我的訂單"}</h2>
-            <div
-              className={`rondo-my-orders-grid${
-                regularActiveOrders.length > 1 ? " rondo-my-orders-grid--multi" : ""
-              }`}
+        {completedOrders.length > 0 ? (
+          <>
+            <button
+              type="button"
+              className={`c-done-row${doneOpen ? " open" : ""}`}
+              aria-expanded={doneOpen}
+              onClick={() => setDoneOpen((prev) => !prev)}
             >
-              {regularActiveOrders.map((order) => (
-                <Card key={order.id} padding="md" variant="elevated" className="rondo-own-order-card">
-                  <div className="row-between" style={{ flexWrap: "wrap" }}>
-                    <StatusPill status={order.status} />
-                    <span className="text-caption text-tertiary tabular-nums">
-                      {formatTime(order.createdAt)} • {formatCurrency(order.total)}
-                    </span>
-                  </div>
-
-                  {order.status === "waiting_payment" && order.paymentCode !== null ? (
-                    <div className="stack-sm" style={{ alignItems: "flex-start" }}>
-                      <CodeBadge kind="payment" code={order.paymentCode} size="hero" showLabel />
-                      <p className="text-body-2" style={{ fontWeight: "var(--weight-semibold)" }}>
-                        {"請至櫃檯付款"}
-                      </p>
-                      <p className="text-caption text-tertiary">{"建議截圖保存付款碼"}</p>
-                    </div>
-                  ) : null}
-
-                  {order.status === "making" && order.pickupCode !== null ? (
-                    <div className="stack-sm" style={{ alignItems: "flex-start" }}>
-                      <CodeBadge kind="pickup" code={order.pickupCode} size="hero" showLabel />
-                      <p className="text-body-2" style={{ fontWeight: "var(--weight-semibold)" }}>
-                        {"正在準備中"}
-                      </p>
-                      <p className="text-caption text-tertiary">{"建議截圖保存取餐碼"}</p>
-                    </div>
-                  ) : null}
-
-                  {renderOrderItemsList(order)}
-                </Card>
+              <span>{`已取餐（${completedOrders.length}）`}</span>
+              <Icon name="expand_more" />
+            </button>
+            <div className={`c-done-list${doneOpen ? " open" : ""}`}>
+              {completedOrders.map((order) => (
+                <div key={order.id}>
+                  <span>{`${order.pickupCode ?? ""} · ${itemsText(order)}`}</span>
+                  <span>{formatTime(order.completedAt ?? order.createdAt)}</span>
+                </div>
               ))}
             </div>
-          </div>
-        </section>
-      ) : null}
+          </>
+        ) : null}
 
-      <main
-        className={`container-public rondo-board-main${
-          hasActiveOrders ? "" : " rondo-board-main--fullscreen"
-        }`}
-        aria-label="現場叫號看板"
-      >
-        <div className="rondo-board-columns">
-          <section className="rondo-tray-panel" aria-labelledby="tray-preparing-heading">
-            <div className="rondo-tray-header">
-              <h2 id="tray-preparing-heading" className="text-headline-5">
-                {"準備中"}
-              </h2>
-              <span className="rondo-tray-count">{`${board.preparing.length} 筆`}</span>
-            </div>
-
-            {board.preparing.length === 0 ? (
-              <div className="rondo-tray-empty">{"目前無準備中的取餐碼"}</div>
-            ) : (
-              <div
-                className={`rondo-ice-grid${
-                  hasActiveOrders ? "" : " rondo-ice-grid--fullscreen"
-                }`}
-              >
-                {board.preparing.map((code) => {
-                  const isOwn = ownPickupCodes.has(code);
-                  return (
-                    <div
-                      key={`prep-${code}`}
-                      className={`rondo-ice-cell${isOwn ? " rondo-ice-cell--own" : ""}`}
-                      aria-label={isOwn ? `準備中取餐碼 ${code}（您的訂單）` : `準備中取餐碼 ${code}`}
-                    >
-                      <span>{code}</span>
-                      {isOwn ? <span className="rondo-ice-cell-own-tag">{"您的取餐碼"}</span> : null}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="rondo-tray-panel" aria-labelledby="tray-ready-heading">
-            <div className="rondo-tray-header">
-              <h2 id="tray-ready-heading" className="text-headline-5">
-                {"請取餐"}
-              </h2>
-              <span className="rondo-tray-count">{`${board.ready.length} 筆`}</span>
-            </div>
-
-            {board.ready.length === 0 ? (
-              <div className="rondo-tray-empty">{"目前無待取餐的取餐碼"}</div>
-            ) : (
-              <div
-                className={`rondo-ice-grid${
-                  hasActiveOrders ? "" : " rondo-ice-grid--fullscreen"
-                }`}
-              >
-                {board.ready.map((code) => {
-                  const isOwn = ownPickupCodes.has(code);
-                  return (
-                    <div
-                      key={`ready-${code}`}
-                      className={`rondo-ice-cell rondo-ice-cell--ready${
-                        isOwn ? " rondo-ice-cell--own" : ""
-                      }`}
-                      aria-label={isOwn ? `請取餐取餐碼 ${code}（您的訂單）` : `請取餐取餐碼 ${code}`}
-                    >
-                      <span>{code}</span>
-                      {isOwn ? <span className="rondo-ice-cell-own-tag">{"您的取餐碼"}</span> : null}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+        <h2 className="c-head">{"請取餐"}</h2>
+        <div className="c-tiles">
+          {board.ready.length === 0 ? (
+            <div className="c-empty">{"目前沒有"}</div>
+          ) : (
+            board.ready.map((code) => (
+              <BoardTile
+                key={`ready-${code}`}
+                code={code}
+                kind="ready"
+                own={ownPickupCodes.has(code)}
+                animate={boardSettled}
+              />
+            ))
+          )}
         </div>
+
+        <h2 className="c-head">{"準備中"}</h2>
+        <div className="c-tiles">
+          {board.preparing.length === 0 ? (
+            <div className="c-empty">{"目前沒有"}</div>
+          ) : (
+            board.preparing.map((code) => (
+              <BoardTile
+                key={`making-${code}`}
+                code={code}
+                kind="making"
+                own={ownPickupCodes.has(code)}
+                animate={boardSettled}
+              />
+            ))
+          )}
+        </div>
+        <div className="c-board-end" />
       </main>
 
-      <Modal
-        open={historyOpen}
-        title="今日已完成訂單"
-        onClose={() => setHistoryOpen(false)}
+      <div
+        className={`c-alert${alertOpen ? " on" : ""}`}
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="餐點好了"
+        inert={!alertOpen}
       >
-        <div className="stack-md">
-          {completedOrders.map((order) => (
-            <Card key={order.id} padding="sm" className="stack-sm">
-              <div className="row-between">
-                {order.pickupCode ? (
-                  <CodeBadge kind="pickup" code={order.pickupCode} size="sm" showLabel />
-                ) : (
-                  <StatusPill status={order.status} />
-                )}
-                <span className="text-caption text-tertiary tabular-nums">
-                  {formatTime(order.completedAt ?? order.createdAt)} • {formatCurrency(order.total)}
-                </span>
-              </div>
-              {renderOrderItemsList(order)}
-            </Card>
-          ))}
+        <div className="c-alert__inner">
+          <div className="c-alert__t1">{"餐點好了"}</div>
+          <div className="c-alert__t2">{"請到櫃檯取餐"}</div>
+          <div className="c-alert__mid">
+            <div className="c-alert__what">{"取餐碼"}</div>
+            <div className="c-code">{alertContent?.pickupCode ?? ""}</div>
+            <div className="c-alert__items">{alertContent ? itemsText(alertContent) : ""}</div>
+          </div>
+          <button type="button" className="c-btn" onClick={dismissAlert}>
+            {"我知道了"}
+          </button>
         </div>
-      </Modal>
+      </div>
     </div>
   );
 }

@@ -58,6 +58,13 @@ export function formatSelectedOptions(options: readonly SelectedOptionSnapshot[]
   return parts.join(" / ");
 }
 
+/** Lists only the chosen option labels, joined with the Chinese list comma. */
+export function formatOptionLabels(options: readonly SelectedOptionSnapshot[]): string {
+  return options
+    .flatMap((group) => group.choices.map((choice) => choice.label))
+    .join("、");
+}
+
 /** Formats a millisecond timestamp as HH:mm in Asia/Taipei, or "—" when null. */
 export function formatTime(timestampMs: number | null): string {
   if (timestampMs === null) {

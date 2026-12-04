@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { BowlDefs } from "@/components/Brand";
 import { ToastProvider } from "@/components/Toast";
 import "@/styles/globals.css";
 
@@ -21,7 +22,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#faf9f5" },
+    { media: "(prefers-color-scheme: light)", color: "#f0eee6" },
     { media: "(prefers-color-scheme: dark)", color: "#141413" },
   ],
 };
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
         <link rel="stylesheet" href="/fonts/fonts.css" />
       </head>
       <body>
+        <BowlDefs />
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
