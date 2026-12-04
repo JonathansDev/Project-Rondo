@@ -4,6 +4,7 @@ export const ORDER_STATUSES = [
   "waiting_counter",
   "ready_pickup",
   "completed",
+  "voided",
 ] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -14,6 +15,7 @@ export const ORDER_STATUS_LABELS: Readonly<Record<OrderStatus, string>> = {
   waiting_counter: "待櫃檯確認",
   ready_pickup: "待取餐",
   completed: "已結束",
+  voided: "已作廢",
 };
 
 export const KITCHENS = ["A", "B"] as const;

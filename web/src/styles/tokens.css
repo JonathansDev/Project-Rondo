@@ -218,6 +218,7 @@
   --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
   --ease-in-out-quart: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-snap: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --spring-button: linear(
     0,
     0.2459,
@@ -339,6 +340,91 @@
     --shadow-color: rgb(0 0 0 / 30%);
     --shadow-ring: rgb(0 0 0 / 25%);
     --backdrop: rgb(0 0 0 / 65%);
+  }
+}
+
+/* Customer surface for Home, Order and Board: Vega warm greys with Apple's
+   inset grouped structure. Every value of the customer screens lives here;
+   customer.css only uses them. The generic roles are re-pointed so shared
+   components (Modal, Toast) match inside the surface. */
+.surface-customer {
+  --c-bg: #f0eee6;
+  --c-surface: #ffffff;
+  --c-label: #141413;
+  --c-label-2: #5e5d59;
+  --c-label-3: #87867f;
+  --c-sep: rgb(20 20 19 / 12%);
+  --c-fill: #e8e6dc;
+  --c-ink-btn: #141413;
+  --c-on-ink: #faf9f5;
+  --c-clay: #c6613f;
+  --c-pay: #c2410c;
+  --c-pick: #15803d;
+  --c-pick-solid: #15803d;
+  --c-on-solid: #ffffff;
+  --c-alert-btn-fg: #14532d;
+  --c-glass: rgb(250 249 245 / 42%);
+  --c-glass-edge: rgb(255 255 255 / 70%);
+  --c-glass-shade: rgb(20 20 19 / 10%);
+  --c-dim: rgb(20 20 19 / 32%);
+
+  /* Measures */
+  --c-col-max: 560px;
+  --c-margin: 16px;
+  --c-radius-list: 26px;
+  --c-radius-control: 12px;
+  --c-radius-tile: 10px;
+  --c-radius-sheet: 14px;
+  --c-row-min: 52px;
+  --c-opt-min: 50px;
+  --c-slot: 44px;
+  --c-btn-h: 54px;
+  --c-bar-h: 56px;
+  --c-bowl-bar: 34px;
+  --c-bowl-home: 92px;
+  --c-lock-gap-home: 8px;
+  --c-lock-gap-bar: 4px;
+  --c-alert-code: min(132px, calc((100vw - 48px) / 2.5));
+
+  /* Motion */
+  --c-dur-sheet: 0.5s;
+  --c-dur-dim: 0.35s;
+  --c-dur-cart: 0.55s;
+  --c-dur-pop: 0.4s;
+  --c-dur-drop: 0.6s;
+  --c-dur-code-in: 0.7s;
+  --c-dur-code-out: 0.35s;
+  --c-dur-alert: 0.55s;
+
+  --bg-primary: var(--c-bg);
+  --bg-raised: var(--c-surface);
+  --bg-secondary: var(--c-surface);
+  --bg-tertiary: var(--c-fill);
+  --text-primary: var(--c-label);
+  --text-secondary: var(--c-label-2);
+  --text-tertiary: var(--c-label-2);
+  --border-secondary: var(--c-sep);
+  --border-tertiary: var(--c-sep);
+  --backdrop: var(--c-dim);
+}
+
+@media (prefers-color-scheme: dark) {
+  .surface-customer {
+    --c-bg: #141413;
+    --c-surface: #1f1e1d;
+    --c-label: #faf9f5;
+    --c-label-2: #b0aea5;
+    --c-label-3: #87867f;
+    --c-sep: rgb(250 249 245 / 12%);
+    --c-fill: #30302e;
+    --c-ink-btn: #faf9f5;
+    --c-on-ink: #141413;
+    --c-pay: #fb923c;
+    --c-pick: #4ade80;
+    --c-glass: rgb(31 30 29 / 42%);
+    --c-glass-edge: rgb(255 255 255 / 12%);
+    --c-glass-shade: rgb(0 0 0 / 45%);
+    --c-dim: rgb(0 0 0 / 50%);
   }
 }
 

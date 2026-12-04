@@ -22,6 +22,7 @@ const TONE_BY_ORDER_STATUS: Readonly<Record<OrderStatus, StatusTone>> = {
   waiting_counter: "warning",
   ready_pickup: "pickup",
   completed: "neutral",
+  voided: "danger",
 };
 
 /**
