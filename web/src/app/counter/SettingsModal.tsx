@@ -11,6 +11,7 @@ import {
 export interface SettingsModalProps {
   readonly open: boolean;
   readonly onClose: () => void;
+  readonly onCounterPasscodeSavingChange?: (saving: boolean) => void;
   readonly onCounterPasscodeUpdated?: () => void;
   readonly onUnauthorized?: () => void;
 }
@@ -22,6 +23,7 @@ export interface SettingsModalProps {
 export function SettingsModal({
   open,
   onClose,
+  onCounterPasscodeSavingChange,
   onCounterPasscodeUpdated,
   onUnauthorized,
 }: SettingsModalProps) {
@@ -56,10 +58,12 @@ export function SettingsModal({
 
     setCounterError(null);
     setSavingCounter(true);
+    onCounterPasscodeSavingChange?.(true);
     const res = await updateCounterPasscode({ passcode: counterPasscode });
     setSavingCounter(false);
 
     if (!res.ok) {
+      onCounterPasscodeSavingChange?.(false);
       if (res.error.status === 401) {
         onUnauthorized?.();
         return;
@@ -75,6 +79,7 @@ export function SettingsModal({
       tone: "success",
     });
     onCounterPasscodeUpdated?.();
+    onCounterPasscodeSavingChange?.(false);
   };
 
   const handleSaveKitchen = async (event: FormEvent<HTMLFormElement>): Promise<void> => {

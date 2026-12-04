@@ -289,7 +289,12 @@ export default function CounterPage() {
   const searchQueryRef = useRef(search.query);
   searchQueryRef.current = search.query;
 
+  const savingCounterPasscodeRef = useRef(false);
+
   const handleSessionInvalidated = useCallback(() => {
+    if (savingCounterPasscodeRef.current) {
+      return;
+    }
     void (async () => {
       const check = await getSession();
       if (check.ok && check.data.role === "counter" && !check.data.needsSetup) {
@@ -1137,6 +1142,9 @@ export default function CounterPage() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        onCounterPasscodeSavingChange={(saving) => {
+          savingCounterPasscodeRef.current = saving;
+        }}
         onCounterPasscodeUpdated={() => setWsReconnectCycle(true)}
         onUnauthorized={redirectToStaff}
       />

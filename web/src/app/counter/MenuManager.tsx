@@ -620,7 +620,7 @@ export function MenuManager({
         ) : null}
       </Card>
 
-      <div className="row-between">
+      <div className="row-between counter-row-between-wrap">
         <div className="stack-xs">
           <h2 className="text-headline-5">{`品項列表（${items.length}）`}</h2>
           <p className="text-small text-tertiary">
@@ -904,7 +904,7 @@ export function MenuManager({
           <hr style={{ border: 0, borderTop: "1px solid var(--border-tertiary)", margin: 0 }} />
 
           <div className="stack-sm">
-            <div className="row-between">
+            <div className="row-between counter-row-between-wrap">
               <div className="stack-xs">
                 <h3 className="text-headline-6">{"自訂選項群組（選填）"}</h3>
                 <span className="rondo-field-hint">
@@ -928,7 +928,7 @@ export function MenuManager({
 
             {form.optionGroups.map((group, gIndex) => (
               <div key={group.id} className="option-group-box">
-                <div className="row-between">
+                <div className="row-between counter-row-between-wrap">
                   <span className="text-label text-secondary">{`選項群組 #${gIndex + 1}`}</span>
                   <div className="row-wrap">
                     <Button

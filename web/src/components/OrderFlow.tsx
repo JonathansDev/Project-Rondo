@@ -327,8 +327,8 @@ const ORDER_FLOW_STYLES = `
 }
 
 .rondo-choice-indicator--checked {
-  border-color: var(--focus-ring);
-  background-color: var(--focus-ring);
+  border-color: var(--fill-accent);
+  background-color: var(--fill-accent);
   color: #ffffff;
 }
 

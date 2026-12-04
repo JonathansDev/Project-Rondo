@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, CodeBadge, ConnectionBanner, Modal, StatusPill } from "@/components";
 import {
-  getBoard,
   getMyOrders,
   type CustomerOrderView,
   type OrderStatus,
@@ -12,7 +11,7 @@ import {
 } from "@/lib/api";
 import { formatCurrency, formatSelectedOptions, formatTime } from "@/lib/format";
 import { isAudioUnlocked, playPickupAlert, unlockAudio } from "@/lib/sound";
-import { useRondoRealtime, type ConnectionStatus, type SnapshotForChannel } from "@/lib/ws";
+import { useRondoRealtime, type SnapshotForChannel } from "@/lib/ws";
 
 const BOARD_PAGE_STYLES = `
 .rondo-board-shell {
@@ -256,19 +255,6 @@ const BOARD_PAGE_STYLES = `
 }
 `;
 
-function combineStatuses(a: ConnectionStatus, b: ConnectionStatus): ConnectionStatus {
-  if (a === "disconnected" || b === "disconnected") {
-    return "disconnected";
-  }
-  if (a === "reconnecting" || b === "reconnecting") {
-    return "reconnecting";
-  }
-  if (a === "connected" && b === "connected") {
-    return "connected";
-  }
-  return "connecting";
-}
-
 function isPickupAlertStatus(status: OrderStatus): boolean {
   return status === "waiting_counter" || status === "ready_pickup";
 }
@@ -320,25 +306,15 @@ function renderOrderItemsList(order: CustomerOrderView, invertForAlert = false) 
 export default function CallBoardPage() {
   const [board, setBoard] = useState<PublicBoardView>({ preparing: [], ready: [] });
   const [orders, setOrders] = useState<readonly CustomerOrderView[]>([]);
-  const [boardVersion, setBoardVersion] = useState<number>(-1);
-  const [customerVersion, setCustomerVersion] = useState<number>(-1);
+  const [deviceReady, setDeviceReady] = useState<boolean>(false);
   const [audioReady, setAudioReady] = useState<boolean>(false);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
 
-  const boardVersionRef = useRef<number>(-1);
   const customerVersionRef = useRef<number>(-1);
   const initializedOrdersRef = useRef<boolean>(false);
   const prevStatusByIdRef = useRef<Map<string, OrderStatus>>(new Map());
   const alertedOrderIdsRef = useRef<Set<string>>(new Set());
   const refreshInFlightRef = useRef<boolean>(false);
-
-  const applyBoard = useCallback((nextBoard: PublicBoardView, nextVersion: number) => {
-    if (nextVersion >= boardVersionRef.current) {
-      boardVersionRef.current = nextVersion;
-      setBoardVersion(nextVersion);
-      setBoard(nextBoard);
-    }
-  }, []);
 
   const applyOrders = useCallback(
     (nextOrders: readonly CustomerOrderView[], nextVersion: number) => {
@@ -346,7 +322,6 @@ export default function CallBoardPage() {
         return;
       }
       customerVersionRef.current = nextVersion;
-      setCustomerVersion(nextVersion);
       setOrders(nextOrders);
 
       if (!initializedOrdersRef.current) {
@@ -367,8 +342,11 @@ export default function CallBoardPage() {
       for (const order of nextOrders) {
         const prevStatus = prevStatusByIdRef.current.get(order.id);
         nextMap.set(order.id, order.status);
+        if (!isPickupAlertStatus(order.status)) {
+          alertedOrderIdsRef.current.delete(order.id);
+          continue;
+        }
         if (
-          isPickupAlertStatus(order.status) &&
           (prevStatus === undefined || !isPickupAlertStatus(prevStatus)) &&
           !alertedOrderIdsRef.current.has(order.id)
         ) {
@@ -392,27 +370,21 @@ export default function CallBoardPage() {
       }
       refreshInFlightRef.current = true;
       try {
-        const [boardRes, ordersRes] = await Promise.all([
-          getBoard(signal),
-          getMyOrders(signal),
-        ]);
+        const ordersRes = await getMyOrders(signal);
         if (signal?.aborted) {
           return;
-        }
-        if (boardRes.ok) {
-          applyBoard(
-            { preparing: boardRes.data.preparing, ready: boardRes.data.ready },
-            boardRes.data.version,
-          );
         }
         if (ordersRes.ok) {
           applyOrders(ordersRes.data.orders, ordersRes.data.version);
         }
       } finally {
         refreshInFlightRef.current = false;
+        if (!signal?.aborted) {
+          setDeviceReady(true);
+        }
       }
     },
-    [applyBoard, applyOrders],
+    [applyOrders],
   );
 
   useEffect(() => {
@@ -435,42 +407,29 @@ export default function CallBoardPage() {
     };
   }, [refreshFromHttp]);
 
-  const handleBoardSnapshot = useCallback(
-    (snapshot: SnapshotForChannel<"board">, version: number) => {
-      applyBoard(snapshot.board, version);
-    },
-    [applyBoard],
-  );
-
   const handleCustomerSnapshot = useCallback(
     (snapshot: SnapshotForChannel<"customer">, version: number) => {
-      applyBoard(snapshot.board, version);
+      if (version >= customerVersionRef.current) {
+        setBoard(snapshot.board);
+      }
       applyOrders(snapshot.orders, version);
     },
-    [applyBoard, applyOrders],
+    [applyOrders],
   );
-
-  const boardWs = useRondoRealtime({
-    channel: "board",
-    initialVersion: boardVersion,
-    onSnapshot: handleBoardSnapshot,
-    onFallbackRefresh: refreshFromHttp,
-  });
 
   const customerWs = useRondoRealtime({
     channel: "customer",
-    initialVersion: customerVersion,
+    enabled: deviceReady,
     onSnapshot: handleCustomerSnapshot,
     onFallbackRefresh: refreshFromHttp,
   });
 
-  const connectionStatus = combineStatuses(boardWs.status, customerWs.status);
+  const connectionStatus = deviceReady ? customerWs.status : "connecting";
 
   const handleRetryConnection = useCallback(() => {
-    boardWs.reconnect();
     customerWs.reconnect();
     void refreshFromHttp();
-  }, [boardWs, customerWs, refreshFromHttp]);
+  }, [customerWs, refreshFromHttp]);
 
   const handleUnlockAudio = async (): Promise<void> => {
     const unlocked = await unlockAudio();

@@ -57,7 +57,7 @@ export default function CustomerOrderPage() {
   }, []);
 
   const { status, reconnect } = useRondoRealtime({
-    channel: "customer",
+    channel: "board",
     onSnapshot: handleSnapshot,
   });
 

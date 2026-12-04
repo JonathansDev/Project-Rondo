@@ -82,11 +82,14 @@ export default function AdminPage() {
 
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [wsReconnectCycle, setWsReconnectCycle] = useState(false);
   const [report, setReport] = useState<AdminReport | null>(null);
   const [menuItems, setMenuItems] = useState<readonly AdminMenuItem[]>([]);
   const [initialVersion, setInitialVersion] = useState<number>(-1);
   const [loggingOut, setLoggingOut] = useState(false);
   const [downloadingCsv, setDownloadingCsv] = useState(false);
+
+  const changingPasswordRef = useRef(false);
 
   const [openingCashDraft, setOpeningCashDraft] = useState("");
   const openingCashDirtyRef = useRef(false);
@@ -208,9 +211,34 @@ export default function AdminPage() {
     };
   }, [applyServerReportAndMenu, router, showToast]);
 
+  const handleSessionInvalidated = useCallback(() => {
+    if (changingPasswordRef.current) {
+      return;
+    }
+    void (async () => {
+      const check = await getSession();
+      if (check.ok && check.data.role === "admin") {
+        setWsReconnectCycle(true);
+        return;
+      }
+      showToast({ message: "管理密碼已變更或登入已失效，請重新登入", tone: "warning" });
+      router.replace("/staff");
+    })();
+  }, [router, showToast]);
+
+  useEffect(() => {
+    if (!wsReconnectCycle) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setWsReconnectCycle(false);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [wsReconnectCycle]);
+
   const realtime = useRondoRealtime({
     channel: "admin",
-    enabled: authorized,
+    enabled: authorized && !wsReconnectCycle,
     initialVersion,
     onSnapshot: useCallback(
       (snapshot: SnapshotForChannel<"admin">) => {
@@ -218,9 +246,7 @@ export default function AdminPage() {
       },
       [applyServerReportAndMenu],
     ),
-    onSessionInvalidated: useCallback(() => {
-      router.replace("/staff");
-    }, [router]),
+    onSessionInvalidated: handleSessionInvalidated,
     onFallbackRefresh: fetchAdminData,
   });
 
@@ -473,12 +499,14 @@ export default function AdminPage() {
 
     setSavingPassword(true);
     setPasswordError(null);
+    changingPasswordRef.current = true;
 
     const result = await updateAdminPassword({
       currentPassword,
       newPassword,
     });
 
+    changingPasswordRef.current = false;
     setSavingPassword(false);
 
     if (!result.ok) {
@@ -497,6 +525,7 @@ export default function AdminPage() {
     setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
+    setWsReconnectCycle(true);
     showToast({ message: "管理密碼已更新", tone: "success" });
   };
 

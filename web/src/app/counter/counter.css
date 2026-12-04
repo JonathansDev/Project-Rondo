@@ -501,6 +501,10 @@
 }
 
 /* Menu manager */
+.counter-row-between-wrap {
+  flex-wrap: wrap;
+}
+
 .menu-switch-row {
   display: flex;
   flex-wrap: wrap;
