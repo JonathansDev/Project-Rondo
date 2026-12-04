@@ -1208,7 +1208,7 @@ function generateRandomSequence(rng: SeededRng, seqIndex: number): DiffAction[] 
 
 async function main(): Promise<void> {
   const oracleUrl = new URL("../lean/.lake/build/bin/rondo-oracle", import.meta.url);
-  const oraclePath = fileURLToPath(oracleUrl);
+  const oraclePath = fileURLToPath(oracleUrl.href);
   if (!existsSync(oraclePath)) {
     throw new Error(
       `Lean oracle binary not found at ${oraclePath}. Build it first with 'lake build' in lean/.`,
