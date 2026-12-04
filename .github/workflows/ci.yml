@@ -1,0 +1,70 @@
+# Every branch and every pull request run the same checks. `main` accepts a
+# pull request only when the `ci` job below is green.
+#
+# Contract for the code this checks:
+# - TypeScript: a root `package.json` with a committed `package-lock.json`
+#   and the scripts `typecheck` and `test`; `test:differential` runs the
+#   random action sequences against the Lean executable when `lean/` exists.
+# - Lean 4: a Lake package in `lean/` with its `lean-toolchain` file.
+# Steps for a part that does not exist yet are skipped.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lock file present
+        if: hashFiles('package.json') != ''
+        run: test -f package-lock.json || { echo "package-lock.json is missing; commit it with exact versions"; exit 1; }
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: hashFiles('package-lock.json') != ''
+        with:
+          node-version: 24
+
+      - name: Install (no install scripts)
+        if: hashFiles('package-lock.json') != ''
+        run: npm ci --ignore-scripts
+
+      - name: Dependency audit
+        if: hashFiles('package-lock.json') != ''
+        run: npm audit --audit-level=high
+
+      - name: Typecheck
+        if: hashFiles('package-lock.json') != ''
+        run: npm run typecheck
+
+      - name: Tests
+        if: hashFiles('package-lock.json') != ''
+        run: npm test
+
+      - name: No sorry in Lean proofs
+        if: hashFiles('lean/lean-toolchain') != ''
+        run: "! grep -rnw --include='*.lean' sorry lean"
+
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
+        if: hashFiles('lean/lean-toolchain') != ''
+        with:
+          lake-package-directory: lean
+          axiom-audit: true
+
+      - name: Differential test against Lean
+        if: hashFiles('lean/lean-toolchain') != '' && hashFiles('package-lock.json') != ''
+        run: npm run test:differential

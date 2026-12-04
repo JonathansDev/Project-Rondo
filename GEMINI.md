@@ -34,8 +34,9 @@ Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills
 ## Decisions in effect
 
 - Name: Project Rondo (his call, 12-04).
-- Division of work as in 〈Who does what〉; Antigravity may push only to `antigravity`, and Claude's merges into `main` still show him the commit message first (his calls, 12-04).
+- Division of work as in 〈Who does what〉. Antigravity pushes only to `antigravity` and opens a pull request into `main`; `main` is protected so a pull request merges only when CI is green, and Claude merges it after verifying, showing him the commit message first. The branch keeps unverified code away from `main`, which is what gets deployed (his calls, 12-04).
 - Public GitHub repository `JonathansDev/Project-Rondo` without a README, for GitHub Actions' free minutes; `Vega/` stays out of it. It turns private when the Worker is first deployed (his calls, 12-04).
+- Only his own GitHub account may push or open pull requests: he is the only collaborator, GitHub's interaction limit is set to collaborators only, CI never runs a stranger's pull request without his approval, and CI's token is read-only (his call, 12-04).
 - Everything the screens do goes through an HTTP API, and every action anyone can take (ordering, confirming payment, finishing, handing over, the closing report) is one API call, so Claude can verify every case and edge case by calling the API directly; screens hold no logic the API does not (his call, 12-04).
 - The shared rules file is `GEMINI.md`, not `AGENTS.md` (his call, 12-04).
 - Screens follow Vega's design system and Apple's HIG, fonts included (his call, 12-04).
