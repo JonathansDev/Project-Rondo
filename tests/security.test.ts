@@ -15,7 +15,7 @@ import {
   type MyOrdersResponse,
   type PublicMenuResponse,
 } from "../core/src/index.ts";
-import { DEVICE_COOKIE, SESSION_COOKIE } from "../worker/src/index.ts";
+import { DEVICE_COOKIE, SESSION_COOKIE } from "../worker/src/app.ts";
 import {
   SETUP_SECRETS,
   TEST_SECRETS,

@@ -30,7 +30,7 @@ import {
   WS_CLOSE_SESSION_INVALIDATED,
   createWorkerApp,
   nodeSqlite,
-} from "../worker/src/index.ts";
+} from "../worker/src/app.ts";
 import {
   SETUP_SECRETS,
   TEST_ORIGIN,

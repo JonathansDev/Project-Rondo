@@ -9,7 +9,7 @@ import {
   type RondoSecrets,
   type SocketPeer,
   type WorkerApp,
-} from "../../worker/src/index.ts";
+} from "../../worker/src/app.ts";
 
 export const TEST_ORIGIN = "https://rondo.example";
 
