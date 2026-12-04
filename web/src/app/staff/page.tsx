@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { Button, Card } from "@/components";
+import { Icon } from "@/components";
 import {
   getSession,
   login,
@@ -12,7 +12,8 @@ import {
   type SessionResponse,
   type StaffRole,
 } from "@/lib/api";
-import styles from "./staff.module.css";
+import { kitchenName } from "@/lib/format";
+import { StaffBar } from "./StaffBar";
 
 interface RoleOption {
   readonly value: StaffRole;
@@ -22,15 +23,15 @@ interface RoleOption {
 
 const ROLE_OPTIONS: readonly RoleOption[] = [
   { value: "counter", label: "櫃檯", hint: "收款與菜單" },
-  { value: "kitchen_a", label: "廚房 A", hint: "A 區出餐" },
-  { value: "kitchen_b", label: "廚房 B", hint: "B 區出餐" },
+  { value: "kitchen_a", label: kitchenName("A"), hint: "出餐" },
+  { value: "kitchen_b", label: kitchenName("B"), hint: "出餐" },
   { value: "admin", label: "管理頁", hint: "成本與報表" },
 ];
 
 const ROLE_LABELS: Readonly<Record<StaffRole, string>> = {
   counter: "櫃檯",
-  kitchen_a: "廚房 A",
-  kitchen_b: "廚房 B",
+  kitchen_a: kitchenName("A"),
+  kitchen_b: kitchenName("B"),
   admin: "管理頁",
 };
 
@@ -164,102 +165,100 @@ export default function StaffLoginPage() {
   }, [activeSessionRole, roleChosenByUser]);
 
   return (
-    <div className="surface-tool">
-      <main className={styles.main}>
-        <div className={styles.wrapper}>
-          <header className={styles.header}>
-            <h1 className="text-headline-4">{"員工登入"}</h1>
-            <p className={styles.subtitle}>{"請選擇工作身分並輸入通行碼"}</p>
-          </header>
+    <div className="surface-customer c-page">
+      <StaffBar role="員工登入" />
 
-          <Card padding="lg" variant="elevated">
-            <form className="stack-md" onSubmit={handleSubmit} noValidate>
-              {activeSessionRole ? (
-                <div className={styles.notice} role="status">
-                  <span>{`目前已登入：${ROLE_LABELS[activeSessionRole]}`}</span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => router.push(routeForRole(activeSessionRole))}
-                  >
-                    {`前往${ROLE_LABELS[activeSessionRole]}`}
-                  </Button>
-                </div>
-              ) : null}
+      <main className="s-main">
+        {activeSessionRole ? (
+          <div className="c-state" role="status">
+            <div>{`目前已登入：${ROLE_LABELS[activeSessionRole]}`}</div>
+            <button
+              type="button"
+              className="c-btn c-btn--soft"
+              onClick={() => router.push(routeForRole(activeSessionRole))}
+            >
+              {`前往${ROLE_LABELS[activeSessionRole]}`}
+            </button>
+          </div>
+        ) : null}
 
-              <div className="rondo-field">
-                <span id={roleLabelId} className="rondo-field-label">
-                  {"工作身分"}
-                </span>
-                <div className={styles.roleGrid} role="group" aria-labelledby={roleLabelId}>
-                  {ROLE_OPTIONS.map((option) => {
-                    const active = selectedRole === option.value;
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        className={`${styles.roleButton}${active ? ` ${styles.roleButtonActive}` : ""}`}
-                        aria-pressed={active}
-                        onClick={() => handleRoleSelect(option.value)}
-                      >
-                        <span className={styles.roleTitle}>{option.label}</span>
-                        <span className={styles.roleHint}>{option.hint}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+        <form onSubmit={handleSubmit} noValidate>
+          <h2 className="c-head s-first" id={roleLabelId}>
+            {"工作身分"}
+          </h2>
+          <div className="c-list" role="group" aria-labelledby={roleLabelId}>
+            {ROLE_OPTIONS.map((option) => {
+              const active = selectedRole === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  className="c-row c-row--line"
+                  aria-pressed={active}
+                  onClick={() => handleRoleSelect(option.value)}
+                >
+                  <span className="c-row__txt">
+                    <span className="c-row__name">{option.label}</span>
+                    <span className="c-row__meta">{option.hint}</span>
+                  </span>
+                  {active ? (
+                    <span className="c-slot s-check">
+                      <Icon name="check" />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
 
-              <div className="rondo-field">
-                <label htmlFor={passcodeInputId} className="rondo-field-label">
-                  {secretLabel}
-                </label>
-                <input
-                  id={passcodeInputId}
-                  type="password"
-                  className="rondo-input"
-                  inputMode="numeric"
-                  autoComplete="current-password"
-                  minLength={MIN_PASSCODE_LENGTH}
-                  value={passcode}
-                  onChange={(event) => {
-                    setPasscode(event.target.value);
-                    if (errorMessage !== null) {
-                      setErrorMessage(null);
-                    }
-                  }}
-                  placeholder={`${secretLabel}至少 ${MIN_PASSCODE_LENGTH} 位數`}
-                  required
-                />
-              </div>
-
+          <h2 className="c-head">
+            <label htmlFor={passcodeInputId}>{secretLabel}</label>
+          </h2>
+          <div className="c-list">
+            <div className="s-form">
+              <input
+                id={passcodeInputId}
+                type="password"
+                className="s-field__input"
+                inputMode="numeric"
+                autoComplete="current-password"
+                minLength={MIN_PASSCODE_LENGTH}
+                value={passcode}
+                onChange={(event) => {
+                  setPasscode(event.target.value);
+                  if (errorMessage !== null) {
+                    setErrorMessage(null);
+                  }
+                }}
+                placeholder={`${secretLabel}至少 ${MIN_PASSCODE_LENGTH} 位數`}
+                required
+              />
               {errorMessage !== null ? (
-                <div className={styles.errorBox} role="alert">
+                <div className="s-field__error" role="alert">
                   {lockoutSeconds > 0
                     ? `嘗試次數過多，請於 ${lockoutSeconds} 秒後再試`
                     : errorMessage}
                 </div>
               ) : null}
-
-              <Button
-                type="submit"
-                variant="primary"
-                size="glove"
-                fullWidth
-                loading={submitting}
-                disabled={lockoutSeconds > 0}
-              >
-                {lockoutSeconds > 0 ? `請稍候（${lockoutSeconds} 秒）` : "登入"}
-              </Button>
-            </form>
-          </Card>
-
-          <div className={styles.footerLinks}>
-            <Link href="/" className={styles.homeLink}>
-              {"返回客人首頁"}
-            </Link>
+            </div>
           </div>
-        </div>
+
+          <div className="s-submit">
+            <button
+              type="submit"
+              className="c-btn c-btn--ink"
+              disabled={submitting || lockoutSeconds > 0}
+            >
+              {lockoutSeconds > 0 ? `請稍候（${lockoutSeconds} 秒）` : submitting ? "登入中…" : "登入"}
+            </button>
+          </div>
+        </form>
+
+        <p className="s-note-line s-centered">
+          <Link href="/" className="c-navbtn">
+            {"返回客人首頁"}
+          </Link>
+        </p>
       </main>
     </div>
   );

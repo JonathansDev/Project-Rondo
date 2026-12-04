@@ -1,18 +1,24 @@
 "use client";
 
-import { Button, Card, CodeBadge, StatusPill } from "@/components";
+import { useState } from "react";
+import { StatusPill } from "@/components";
 import type { CounterOrderView } from "@/lib/api";
 import {
   formatCurrency,
   formatElapsedMinutes,
   formatSelectedOptions,
   formatTime,
+  kitchenName,
 } from "@/lib/format";
 
 export interface OrderCardProps {
   readonly order: CounterOrderView;
   readonly now: number;
   readonly busy: boolean;
+  /** True while a previous action is settling; the next-step button stays disabled. */
+  readonly locked: boolean;
+  /** True when the card should fade in on first show. */
+  readonly animate: boolean;
   readonly showStatusPill?: boolean;
   readonly onPay?: (order: CounterOrderView) => void;
   readonly onConfirm?: (order: CounterOrderView) => void;
@@ -21,157 +27,149 @@ export interface OrderCardProps {
 }
 
 /**
- * Displays one order card for the Counter dashboard and search results.
- * Renders all text strictly as plain React text and never includes cost fields (Rule 20).
+ * One order card for the Counter lists and search results. It ends in at most
+ * one full-width next-step button; undo is a small text control below it.
+ * All text renders as plain React text and never includes cost fields.
  */
 export function OrderCard({
   order,
   now,
   busy,
+  locked,
+  animate,
   showStatusPill = false,
   onPay,
   onConfirm,
   onComplete,
   onRequestUndo,
 }: OrderCardProps) {
-  const showSunkBadge = order.status === "waiting_payment" && order.isSunk;
+  const [enter] = useState(animate);
+  const isUnpaid = order.status === "waiting_payment";
+  const isSunk = isUnpaid && order.isSunk;
   const showKitchenProgress =
-    order.status === "making" ||
-    (showStatusPill &&
-      (order.kitchenStatus.A.required || order.kitchenStatus.B.required) &&
-      order.status === "waiting_counter");
+    order.status === "making" || (showStatusPill && order.status === "waiting_counter");
+  const disabled = busy || locked;
+  const canUndo = order.status !== "waiting_payment" && order.status !== "voided";
 
   return (
-    <Card
-      as="article"
-      padding="md"
-      className={`counter-order-card${showSunkBadge ? " counter-order-card--sunk" : ""}`}
-    >
-      <div className="counter-order-card__top">
-        <div className="counter-order-card__codes">
-          {order.paymentCode !== null &&
-          (order.status === "waiting_payment" || showStatusPill) ? (
-            <CodeBadge kind="payment" code={order.paymentCode} size="md" showLabel />
-          ) : null}
-          {order.pickupCode !== null ? (
-            <CodeBadge kind="pickup" code={order.pickupCode} size="md" showLabel />
-          ) : null}
-          {order.paymentCode === null ? (
-            <StatusPill tone="info" label="代客直點" />
-          ) : null}
-          {showStatusPill ? <StatusPill status={order.status} /> : null}
-          {showSunkBadge ? <StatusPill tone="warning" label="已超過 15 分鐘" /> : null}
+    <article className={`s-card${isSunk ? " s-card--sunk" : ""}${enter ? " enter" : ""}`}>
+      <div className="s-card__top">
+        <div>
+          <div className="s-card__codes">
+            {isUnpaid && order.paymentCode !== null ? (
+              <span className="c-code c-code--pay" aria-label={`付款碼 ${order.paymentCode}`}>
+                {order.paymentCode}
+              </span>
+            ) : null}
+            {order.pickupCode !== null ? (
+              <span className="c-code c-code--pick" aria-label={`取餐碼 ${order.pickupCode}`}>
+                {order.pickupCode}
+              </span>
+            ) : null}
+            {!isUnpaid && order.pickupCode === null && order.paymentCode !== null ? (
+              <span className="c-code c-code--pay" aria-label={`付款碼 ${order.paymentCode}`}>
+                {order.paymentCode}
+              </span>
+            ) : null}
+          </div>
+          <div className="s-card__tags">
+            {showStatusPill ? <StatusPill status={order.status} /> : null}
+            {order.paymentCode === null ? <span className="s-tag">{"代客直點"}</span> : null}
+            {isSunk ? <span className="s-tag s-tag--pay">{"已超過 15 分鐘"}</span> : null}
+            {showKitchenProgress && order.kitchenStatus.A.required ? (
+              <span className={`s-tag${order.kitchenStatus.A.done ? " s-tag--pick" : ""}`}>
+                {`${kitchenName("A")}：${order.kitchenStatus.A.done ? "已完成" : "製作中"}`}
+              </span>
+            ) : null}
+            {showKitchenProgress && order.kitchenStatus.B.required ? (
+              <span className={`s-tag${order.kitchenStatus.B.done ? " s-tag--pick" : ""}`}>
+                {`${kitchenName("B")}：${order.kitchenStatus.B.done ? "已完成" : "製作中"}`}
+              </span>
+            ) : null}
+          </div>
         </div>
-        <div className="counter-order-card__total">{formatCurrency(order.total)}</div>
+        <div className="s-card__side">
+          <div className="s-card__amt">{formatCurrency(order.total)}</div>
+          <div className="s-card__time">
+            {`${formatTime(order.createdAt)}（${formatElapsedMinutes(order.createdAt, now)}）`}
+          </div>
+          {order.paidAt !== null ? (
+            <div className="s-card__time">{`付款 ${formatTime(order.paidAt)}`}</div>
+          ) : null}
+        </div>
       </div>
 
-      <div className="counter-order-card__meta">
-        <span>
-          {`下單 ${formatTime(order.createdAt)}（${formatElapsedMinutes(order.createdAt, now)}）`}
-        </span>
-        {order.paidAt !== null ? <span>{`・付款 ${formatTime(order.paidAt)}`}</span> : null}
-      </div>
-
-      {showKitchenProgress ? (
-        <div className="row-wrap" aria-label="廚房製作進度">
-          {order.kitchenStatus.A.required ? (
-            <StatusPill
-              tone={order.kitchenStatus.A.done ? "success" : "info"}
-              label={order.kitchenStatus.A.done ? "廚房 A：已完成" : "廚房 A：製作中"}
-            />
-          ) : null}
-          {order.kitchenStatus.B.required ? (
-            <StatusPill
-              tone={order.kitchenStatus.B.done ? "success" : "info"}
-              label={order.kitchenStatus.B.done ? "廚房 B：已完成" : "廚房 B：製作中"}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
-      <ul className="counter-order-items">
+      <div className="s-card__lines">
         {order.items.map((item, index) => {
           const optionsText = formatSelectedOptions(item.selectedOptions);
           const trimmedNote = item.note.trim();
           return (
-            <li key={`${order.id}-${item.menuItemId}-${index}`} className="counter-order-item">
-              <div className="counter-order-item__head">
-                <div className="row-wrap">
-                  <span className="counter-order-item__name">{item.name}</span>
-                  <span className="counter-order-item__qty">{`× ${item.qty}`}</span>
-                  {item.kitchen !== null ? (
-                    <span className="counter-kitchen-tag">{`廚房 ${item.kitchen}`}</span>
-                  ) : null}
-                </div>
-                <span className="counter-order-item__price">
-                  {formatCurrency(item.subtotal)}
-                </span>
+            <div key={`${order.id}-${item.menuItemId}-${index}`}>
+              <div className="s-line__name">
+                {item.name}
+                {" "}
+                <span className="s-line__qty">{`× ${item.qty}`}</span>
+                {item.kitchen !== null ? ` · ${kitchenName(item.kitchen)}` : ""}
               </div>
-
-              {optionsText.length > 0 ? (
-                <div className="rondo-callout-modifier">{optionsText}</div>
-              ) : null}
-
+              {optionsText.length > 0 ? <div className="s-line__opt">{optionsText}</div> : null}
               {trimmedNote.length > 0 ? (
-                <div className="rondo-callout-note">{`品項備註：${trimmedNote}`}</div>
+                <div className="s-line__opt">{`備註：${trimmedNote}`}</div>
               ) : null}
-            </li>
+            </div>
           );
         })}
-      </ul>
+      </div>
 
       {order.note.trim().length > 0 ? (
-        <div className="rondo-callout-note">{`整單備註：${order.note.trim()}`}</div>
+        <div className="s-memo">
+          <b>{"整單備註："}</b>
+          {order.note.trim()}
+        </div>
       ) : null}
 
-      <div className="counter-order-actions">
-        {order.status === "waiting_payment" && onPay ? (
-          <Button
-            variant="clay"
-            size="glove"
-            loading={busy}
-            className="counter-order-actions__primary"
-            onClick={() => onPay(order)}
-          >
-            {`已收款 ${formatCurrency(order.total)}`}
-          </Button>
-        ) : null}
+      {order.status === "waiting_payment" && onPay ? (
+        <button
+          type="button"
+          className="c-btn c-btn--clay s-btn"
+          disabled={disabled}
+          onClick={() => onPay(order)}
+        >
+          {`已收款 ${formatCurrency(order.total)}`}
+        </button>
+      ) : null}
 
-        {order.status === "waiting_counter" && onConfirm ? (
-          <Button
-            variant="primary"
-            size="glove"
-            loading={busy}
-            className="counter-order-actions__primary"
-            onClick={() => onConfirm(order)}
-          >
-            {"確認"}
-          </Button>
-        ) : null}
+      {order.status === "waiting_counter" && onConfirm ? (
+        <button
+          type="button"
+          className="c-btn c-btn--ink s-btn"
+          disabled={disabled}
+          onClick={() => onConfirm(order)}
+        >
+          {"確認收到，通知顧客"}
+        </button>
+      ) : null}
 
-        {order.status === "ready_pickup" && onComplete ? (
-          <Button
-            variant="primary"
-            size="glove"
-            loading={busy}
-            className="counter-order-actions__primary"
-            onClick={() => onComplete(order)}
-          >
-            {"結束訂單"}
-          </Button>
-        ) : null}
+      {order.status === "ready_pickup" && onComplete ? (
+        <button
+          type="button"
+          className="c-btn c-btn--ink s-btn"
+          disabled={disabled}
+          onClick={() => onComplete(order)}
+        >
+          {"已交給顧客"}
+        </button>
+      ) : null}
 
-        {order.status !== "waiting_payment" && onRequestUndo ? (
-          <Button
-            variant="secondary"
-            size="glove"
-            disabled={busy}
-            onClick={() => onRequestUndo(order)}
-          >
-            {"復原"}
-          </Button>
-        ) : null}
-      </div>
-    </Card>
+      {canUndo && onRequestUndo ? (
+        <button
+          type="button"
+          className="s-undo"
+          disabled={busy}
+          onClick={() => onRequestUndo(order)}
+        >
+          {"復原"}
+        </button>
+      ) : null}
+    </article>
   );
 }

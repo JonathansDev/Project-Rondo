@@ -2,14 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Button,
-  Card,
-  CodeBadge,
-  ConnectionBanner,
-  StatusPill,
-  useToast,
-} from "@/components";
+import { ConnectionBanner, useToast } from "@/components";
 import {
   API_ERROR_CODES,
   completeKitchenOrder,
@@ -21,9 +14,10 @@ import {
   type Kitchen,
   type KitchenOrderView,
 } from "@/lib/api";
-import { formatElapsedMinutes, formatTime } from "@/lib/format";
+import { formatElapsedMinutes, formatTime, kitchenName } from "@/lib/format";
 import { useRondoRealtime, type SnapshotForChannel } from "@/lib/ws";
-import styles from "./kitchen.module.css";
+import { StaffBar } from "../staff/StaffBar";
+import { useActionLock } from "../staff/useActionLock";
 
 interface PendingItemTotal {
   readonly name: string;
@@ -53,9 +47,80 @@ function formatKitchenSelectedOptions(orderItem: KitchenOrderView["items"][numbe
   return lines;
 }
 
+interface KitchenCardProps {
+  readonly order: KitchenOrderView;
+  readonly nowMs: number;
+  readonly busy: boolean;
+  readonly locked: boolean;
+  readonly animate: boolean;
+  readonly onComplete: (order: KitchenOrderView) => void;
+}
+
+function KitchenCard({ order, nowMs, busy, locked, animate, onComplete }: KitchenCardProps) {
+  const [enter] = useState(animate);
+  const urgency = getWaitingUrgency(order.paidAt, nowMs);
+
+  return (
+    <article className={`s-card s-card--k${enter ? " enter" : ""}`}>
+      <div className="s-card__top">
+        <span className="c-code c-code--pick" aria-label={`取餐碼 ${order.pickupCode}`}>
+          {order.pickupCode}
+        </span>
+        <div className="s-card__side">
+          <div className={`s-tag${urgency === "normal" ? "" : " s-tag--pay"}`}>
+            {formatElapsedMinutes(order.paidAt, nowMs)}
+          </div>
+          <div className="s-card__time">{`付款 ${formatTime(order.paidAt)}`}</div>
+        </div>
+      </div>
+
+      <div className="s-card__lines">
+        {order.items.map((item, idx) => {
+          const optionLines = formatKitchenSelectedOptions(item);
+          const itemNote = item.note.trim();
+          return (
+            <div key={`${order.id}-${item.menuItemId}-${idx}`}>
+              <div className="s-line__name">
+                {item.name}
+                {" "}
+                <span className="s-line__qty">{`× ${item.qty}`}</span>
+              </div>
+              {optionLines.map((line, optIdx) => (
+                <div key={`${order.id}-${idx}-opt-${optIdx}`} className="s-line__opt">
+                  {line}
+                </div>
+              ))}
+              {itemNote.length > 0 ? (
+                <div className="s-line__opt">{`備註：${itemNote}`}</div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
+      {order.note.trim().length > 0 ? (
+        <div className="s-memo">
+          <b>{"整單備註："}</b>
+          {order.note.trim()}
+        </div>
+      ) : null}
+
+      <button
+        type="button"
+        className="c-btn c-btn--ink s-btn"
+        disabled={busy || locked}
+        onClick={() => onComplete(order)}
+      >
+        {"已完成製作"}
+      </button>
+    </article>
+  );
+}
+
 export default function KitchenPage() {
   const router = useRouter();
   const { showToast } = useToast();
+  const { locked, runLocked } = useActionLock();
 
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -65,8 +130,15 @@ export default function KitchenPage() {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [completingIds, setCompletingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [loggingOut, setLoggingOut] = useState(false);
+  const [animateCards, setAnimateCards] = useState(false);
 
   const actionIdsRef = useRef<Map<string, string>>(new Map());
+
+  useEffect(() => {
+    if (authorized) {
+      setAnimateCards(true);
+    }
+  }, [authorized]);
 
   const fetchKitchenOrders = useCallback(async (): Promise<void> => {
     const result = await getKitchenOrders();
@@ -208,7 +280,7 @@ export default function KitchenPage() {
       ) {
         actionIdsRef.current.delete(order.id);
         showToast({ message: "已完成", tone: "info" });
-        void fetchKitchenOrders();
+        await fetchKitchenOrders();
         return;
       }
       showToast({ message: result.error.message, tone: "danger" });
@@ -232,155 +304,74 @@ export default function KitchenPage() {
     router.replace("/staff");
   };
 
+  const kitchenTitle = kitchenName(kitchen);
+
   if (loading || !authorized) {
     return (
-      <div className="surface-tool">
-        <div className={styles.loadingCenter} role="status" aria-live="polite">
+      <div className="surface-customer c-page">
+        <StaffBar role="Meat／Soda" />
+        <div className="s-center" role="status" aria-live="polite">
           {"載入廚房清單中..."}
         </div>
       </div>
     );
   }
 
-  const kitchenTitle = kitchen === "A" ? "廚房 A" : "廚房 B";
-
   return (
-    <div className={`surface-tool ${styles.page}`}>
+    <div className="surface-customer c-page">
       <ConnectionBanner status={realtime.status} onRetry={realtime.reconnect} />
 
-      <header className={styles.header}>
-        <div className={`container-tool ${styles.headerInner}`}>
-          <div className={styles.headerTitleGroup}>
-            <h1 className="text-headline-4">{kitchenTitle}</h1>
-            <StatusPill
-              tone={sortedOrders.length > 0 ? "info" : "neutral"}
-              label={`待製作 ${sortedOrders.length} 單`}
-              aria-live="polite"
-            />
-          </div>
+      <StaffBar role={kitchenTitle}>
+        <button
+          type="button"
+          className="c-navbtn"
+          disabled={loggingOut}
+          onClick={() => void handleLogout()}
+        >
+          {"登出"}
+        </button>
+      </StaffBar>
 
-          <Button
-            variant="secondary"
-            size="touch"
-            loading={loggingOut}
-            onClick={() => void handleLogout()}
-          >
-            {"登出"}
-          </Button>
-        </div>
-      </header>
-
-      <main className={`container-tool ${styles.main} stack-md`}>
-        <section className={styles.summaryBar} aria-label="待做品項總量彙總">
-          <span className={styles.summaryLabel}>{"待做總計："}</span>
-          {pendingSummary.length === 0 ? (
-            <span className={styles.summaryEmpty}>{"目前沒有待製作的品項"}</span>
-          ) : (
-            <div className={styles.summaryChips}>
+      <main className="s-main">
+        {pendingSummary.length > 0 ? (
+          <>
+            <h2 className="c-head s-first">
+              {"待做總計"}
+            </h2>
+            <div className="c-list" aria-label="待做品項總量彙總">
               {pendingSummary.map((entry) => (
-                <span key={entry.name} className={styles.summaryChip}>
-                  <span>{entry.name}</span>
-                  <span className={styles.summaryQty}>{`×${entry.qty}`}</span>
-                </span>
+                <div key={entry.name} className="c-row">
+                  <span className="c-row__txt">
+                    <span className="c-row__name">{entry.name}</span>
+                  </span>
+                  <span className="c-row__val">{`× ${entry.qty}`}</span>
+                </div>
               ))}
             </div>
-          )}
-        </section>
+          </>
+        ) : null}
 
+        <h2 className="c-head">
+          {"製作中"}
+          <span className="s-hc" aria-live="polite">
+            {sortedOrders.length}
+          </span>
+        </h2>
         {sortedOrders.length === 0 ? (
-          <Card padding="lg" variant="subtle">
-            <div className={styles.emptyState}>
-              <p className={styles.emptyTitle}>{"目前沒有待製作訂單"}</p>
-              <p className={styles.emptyHint}>{`櫃檯收款後，屬於${kitchenTitle}的品項會自動出現在這裡`}</p>
-            </div>
-          </Card>
+          <div className="c-empty">{`目前沒有。櫃檯收款後，屬於${kitchenTitle}的品項會自動出現在這裡`}</div>
         ) : (
-          <div className={styles.ticketGrid}>
-            {sortedOrders.map((order) => {
-              const urgency = getWaitingUrgency(order.paidAt, nowMs);
-              const elapsedText = formatElapsedMinutes(order.paidAt, nowMs);
-              const pillTone =
-                urgency === "urgent" ? "danger" : urgency === "warning" ? "warning" : "neutral";
-              const cardUrgencyClass =
-                urgency === "urgent"
-                  ? styles.ticketUrgent
-                  : urgency === "warning"
-                    ? styles.ticketWarning
-                    : "";
-              const isCompleting = completingIds.has(order.id);
-
-              return (
-                <Card
-                  key={order.id}
-                  as="article"
-                  padding="md"
-                  variant="elevated"
-                  className={`${styles.ticketCard}${cardUrgencyClass ? ` ${cardUrgencyClass}` : ""}`}
-                >
-                  <div className="stack-md">
-                    <div className={styles.ticketTop}>
-                      <CodeBadge kind="pickup" code={order.pickupCode} size="lg" showLabel />
-                      <div className={styles.ticketMeta}>
-                        <StatusPill tone={pillTone} label={elapsedText} />
-                        <span className={styles.paidAtText}>
-                          {`付款時間 ${formatTime(order.paidAt)}`}
-                        </span>
-                      </div>
-                    </div>
-
-                    {order.note.trim().length > 0 ? (
-                      <div className="rondo-callout-note">{`整單備註：${order.note}`}</div>
-                    ) : null}
-
-                    <ul className={styles.itemList}>
-                      {order.items.map((item, idx) => {
-                        const optionLines = formatKitchenSelectedOptions(item);
-                        const hasItemNote = item.note.trim().length > 0;
-                        return (
-                          <li
-                            key={`${order.id}-${item.menuItemId}-${idx}`}
-                            className={styles.itemRow}
-                          >
-                            <div className={styles.itemHeader}>
-                              <span className={styles.itemName}>{item.name}</span>
-                              <span className={styles.itemQty}>× {item.qty}</span>
-                            </div>
-
-                            {optionLines.length > 0 || hasItemNote ? (
-                              <div className={styles.calloutStack}>
-                                {optionLines.map((line, optIdx) => (
-                                  <div
-                                    key={`${order.id}-${idx}-opt-${optIdx}`}
-                                    className="rondo-callout-modifier"
-                                  >
-                                    {line}
-                                  </div>
-                                ))}
-                                {hasItemNote ? (
-                                  <div className="rondo-callout-note">
-                                    {`品項備註：${item.note}`}
-                                  </div>
-                                ) : null}
-                              </div>
-                            ) : null}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-
-                  <Button
-                    variant="primary"
-                    size="glove-lg"
-                    fullWidth
-                    loading={isCompleting}
-                    onClick={() => void handleComplete(order)}
-                  >
-                    {"完成"}
-                  </Button>
-                </Card>
-              );
-            })}
+          <div className="s-cards">
+            {sortedOrders.map((order) => (
+              <KitchenCard
+                key={order.id}
+                order={order}
+                nowMs={nowMs}
+                busy={completingIds.has(order.id)}
+                locked={locked}
+                animate={animateCards}
+                onComplete={(target) => void runLocked(() => handleComplete(target))}
+              />
+            ))}
           </div>
         )}
       </main>

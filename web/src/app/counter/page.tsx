@@ -1,12 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
-  Card,
   CodeBadge,
   ConnectionBanner,
+  Icon,
   Modal,
   StatusPill,
   useToast,
@@ -19,17 +27,21 @@ import {
   getCounterOrders,
   getMutationFeedback,
   getSession,
+  getOverdueCount,
   logout,
   payOrder,
   searchCounterOrders,
   undoOrder,
+  voidOverdueOrders,
   type CounterMenuItem,
   type CounterOrderView,
   type CounterOrdersView,
   type Kitchen,
 } from "@/lib/api";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, kitchenName } from "@/lib/format";
 import { useRondoRealtime } from "@/lib/ws";
+import { StaffBar } from "../staff/StaffBar";
+import { useActionLock } from "../staff/useActionLock";
 import { CounterSetup } from "./CounterSetup";
 import { MenuManager } from "./MenuManager";
 import { OrderCard } from "./OrderCard";
@@ -37,6 +49,55 @@ import { SettingsModal } from "./SettingsModal";
 import "./counter.css";
 
 type CounterTab = "orders" | "menu";
+
+/** The Worker sends at most this many completed orders. */
+const COMPLETED_SHOWN_MAX = 50;
+
+/** Minutes after which an unpaid order counts as overdue; shown in the clear-overdue dialog. */
+const OVERDUE_MINUTES = 15;
+
+interface OverdueDialog {
+  readonly count: number;
+}
+
+interface SectionProps {
+  readonly title: string;
+  readonly count: number;
+  readonly emptyText: string;
+  readonly expanded?: boolean;
+  readonly onToggle?: () => void;
+  readonly children: ReactNode;
+}
+
+/** One headed group of order cards; collapsible when `onToggle` is given. */
+function Section({ title, count, emptyText, expanded = true, onToggle, children }: SectionProps) {
+  return (
+    <section>
+      <h2 className="c-head">
+        {onToggle !== undefined ? (
+          <button
+            type="button"
+            className="s-head-btn"
+            aria-expanded={expanded}
+            onClick={onToggle}
+          >
+            <span>
+              {title}
+              <span className="s-hc">{count}</span>
+            </span>
+            <Icon name="expand_more" />
+          </button>
+        ) : (
+          <>
+            {title}
+            <span className="s-hc">{count}</span>
+          </>
+        )}
+      </h2>
+      {expanded ? (count === 0 ? <div className="c-empty">{emptyText}</div> : children) : null}
+    </section>
+  );
+}
 
 type AuthState =
   | { readonly phase: "loading" }
@@ -59,6 +120,7 @@ const EMPTY_ORDERS: CounterOrdersView = {
   waitingCounter: [],
   readyPickup: [],
   completed: [],
+  completedTotal: 0,
 };
 
 const INITIAL_SEARCH: SearchState = {
@@ -106,6 +168,19 @@ export default function CounterPage() {
   const [undoBusy, setUndoBusy] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [now, setNow] = useState<number>(() => Date.now());
+
+  const { locked, runLocked } = useActionLock();
+  const [firstDataSeen, setFirstDataSeen] = useState(false);
+  const [animateCards, setAnimateCards] = useState(false);
+  const [overdueDialog, setOverdueDialog] = useState<OverdueDialog | null>(null);
+  const [overdueChecking, setOverdueChecking] = useState(false);
+  const [overdueBusy, setOverdueBusy] = useState(false);
+
+  useEffect(() => {
+    if (firstDataSeen) {
+      setAnimateCards(true);
+    }
+  }, [firstDataSeen]);
 
   const pendingActionIdsRef = useRef<Map<string, string>>(new Map());
 
@@ -155,7 +230,9 @@ export default function CounterPage() {
         waitingCounter: ordersRes.data.waitingCounter,
         readyPickup: ordersRes.data.readyPickup,
         completed: ordersRes.data.completed,
+        completedTotal: ordersRes.data.completedTotal,
       });
+      setFirstDataSeen(true);
       setDataVersion((prev) => Math.max(prev, ordersRes.data.version));
     }
 
@@ -322,6 +399,7 @@ export default function CounterPage() {
     initialVersion: dataVersion,
     onSnapshot: (snapshot, version) => {
       setOrders(snapshot.orders);
+      setFirstDataSeen(true);
       setMenuItems(snapshot.menu);
       setCategoriesEnabled(snapshot.categoriesEnabled);
       setCategories(snapshot.categories);
@@ -525,7 +603,7 @@ export default function CounterPage() {
             ? `已復原回待付款（付款碼 ${res.data.order.paymentCode}，原取餐碼已作廢）`
             : "已復原回待付款（原取餐碼已作廢）";
       } else if (targetKitchen !== undefined) {
-        defaultMsg = `已復原廚房 ${targetKitchen} 完成狀態`;
+        defaultMsg = `已復原 ${kitchenName(targetKitchen)} 完成狀態`;
       } else if (res.data.order.status === "waiting_counter") {
         defaultMsg = "已復原回待櫃檯確認";
       } else if (res.data.order.status === "ready_pickup") {
@@ -552,6 +630,56 @@ export default function CounterPage() {
       undoBusy,
     ],
   );
+
+  const handleOpenOverdue = async (): Promise<void> => {
+    if (overdueChecking) {
+      return;
+    }
+    setOverdueChecking(true);
+    const res = await getOverdueCount();
+    setOverdueChecking(false);
+    if (!res.ok) {
+      if (res.error.status === 401) {
+        redirectToStaff();
+        return;
+      }
+      showToast({ message: res.error.message, tone: "danger" });
+      return;
+    }
+    setOverdueDialog({ count: res.data.count });
+  };
+
+  const handleConfirmOverdue = async (): Promise<void> => {
+    if (overdueBusy) {
+      return;
+    }
+    const actionKey = "void-overdue";
+    const actionId = getStableActionId(actionKey);
+    setOverdueBusy(true);
+    const res = await voidOverdueOrders(actionId);
+    setOverdueBusy(false);
+
+    if (!res.ok) {
+      if (res.error.status === 401) {
+        redirectToStaff();
+        return;
+      }
+      if (res.error.code !== "NETWORK_ERROR") {
+        clearStableActionId(actionKey);
+      }
+      showToast({ message: res.error.message, tone: "danger" });
+      return;
+    }
+
+    clearStableActionId(actionKey);
+    setOverdueDialog(null);
+    showToast({
+      message: getMutationFeedback(res.data, `已作廢 ${res.data.voidedCount} 張`),
+      tone: "success",
+    });
+    await loadCounterData();
+    refreshActiveSearchIfAny();
+  };
 
   const handleLogout = async (): Promise<void> => {
     setLoggingOut(true);
@@ -613,24 +741,25 @@ export default function CounterPage() {
 
   if (auth.phase === "loading") {
     return (
-      <div className="surface-tool counter-setup-shell">
-        <Card padding="lg" className="counter-setup-card stack-sm">
-          <p className="text-body-2 text-secondary">{"載入櫃檯資訊中…"}</p>
-        </Card>
+      <div className="surface-customer c-page">
+        <StaffBar role="櫃檯" />
+        <div className="s-center" role="status">
+          {"載入櫃檯資訊中…"}
+        </div>
       </div>
     );
   }
 
   if (auth.phase === "error") {
     return (
-      <div className="surface-tool counter-setup-shell">
-        <Card padding="lg" className="counter-setup-card stack-md">
-          <h1 className="text-headline-5">{"無法連線至伺服器"}</h1>
-          <p className="text-body-3 text-secondary">{auth.message}</p>
-          <Button variant="primary" size="glove" onClick={() => void checkSession()}>
+      <div className="surface-customer c-page">
+        <StaffBar role="櫃檯" />
+        <div className="c-state">
+          <div>{`無法連線至伺服器：${auth.message}`}</div>
+          <button type="button" className="c-btn c-btn--ink" onClick={() => void checkSession()}>
             {"重新載入"}
-          </Button>
-        </Card>
+          </button>
+        </div>
       </div>
     );
   }
@@ -664,7 +793,7 @@ export default function CounterPage() {
                 loading={undoBusy}
                 onClick={() => void handleExecuteUndo(order, kitchen)}
               >
-                {`復原廚房 ${kitchen} 完成（退回製作中）`}
+                {`復原 ${kitchenName(kitchen)} 完成（退回製作中）`}
               </Button>
             ))}
             {doneKitchens.length > 1 ? (
@@ -700,7 +829,7 @@ export default function CounterPage() {
                   loading={undoBusy}
                   onClick={() => void handleExecuteUndo(order, kitchen)}
                 >
-                  {`復原廚房 ${kitchen} 完成`}
+                  {`復原 ${kitchenName(kitchen)} 完成`}
                 </Button>
               ))}
             </div>
@@ -764,74 +893,69 @@ export default function CounterPage() {
   };
 
   return (
-    <div className="surface-tool">
+    <div className="surface-customer c-page">
       <ConnectionBanner status={realtime.status} onRetry={realtime.reconnect} />
 
-      <header className="counter-header">
-        <div className="container-tool counter-header__inner">
-          <div className="counter-brand">
-            <h1 className="counter-brand__title">{"Rondo 櫃檯"}</h1>
-            <StatusPill
-              tone={realtime.status === "connected" ? "success" : "warning"}
-              label={realtime.status === "connected" ? "即時連線中" : "重新連線中"}
-            />
-          </div>
+      <StaffBar role="櫃檯">
+        <a
+          href="/counter/order"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="c-navbtn"
+        >
+          <Icon name="restaurant" />
+          {"代客點餐"}
+        </a>
+      </StaffBar>
 
-          <nav className="counter-nav" aria-label="櫃檯功能選單">
-            <button
-              type="button"
-              className={`counter-tab${activeTab === "orders" ? " counter-tab--active" : ""}`}
-              aria-current={activeTab === "orders" ? "page" : undefined}
-              onClick={() => setActiveTab("orders")}
-            >
-              {"訂單總覽"}
-            </button>
-            <button
-              type="button"
-              className={`counter-tab${activeTab === "menu" ? " counter-tab--active" : ""}`}
-              aria-current={activeTab === "menu" ? "page" : undefined}
-              onClick={() => setActiveTab("menu")}
-            >
-              {"菜單設定"}
-            </button>
-            <button
-              type="button"
-              className="counter-tab"
-              onClick={() => setSettingsOpen(true)}
-            >
-              {"通行碼設定"}
-            </button>
-            <a
-              href="/counter/order"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rondo-btn rondo-btn--clay rondo-btn--md"
-            >
-              {"代客點餐"}
-            </a>
-            <Button
-              variant="ghost"
-              size="md"
-              loading={loggingOut}
-              onClick={() => void handleLogout()}
-            >
-              {"登出"}
-            </Button>
-          </nav>
-        </div>
-      </header>
+      <nav className="s-toolbar" aria-label="櫃檯功能選單">
+        <button
+          type="button"
+          className={`s-chip${activeTab === "orders" ? " s-chip--on" : ""}`}
+          aria-current={activeTab === "orders" ? "page" : undefined}
+          onClick={() => setActiveTab("orders")}
+        >
+          {"訂單總覽"}
+        </button>
+        <button
+          type="button"
+          className={`s-chip${activeTab === "menu" ? " s-chip--on" : ""}`}
+          aria-current={activeTab === "menu" ? "page" : undefined}
+          onClick={() => setActiveTab("menu")}
+        >
+          {"菜單設定"}
+        </button>
+        <button type="button" className="s-chip" onClick={() => setSettingsOpen(true)}>
+          {"通行碼設定"}
+        </button>
+        {activeTab === "orders" ? (
+          <button
+            type="button"
+            className="s-chip"
+            disabled={overdueChecking}
+            onClick={() => void handleOpenOverdue()}
+          >
+            {"清除逾時未付款"}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="s-chip"
+          disabled={loggingOut}
+          onClick={() => void handleLogout()}
+        >
+          {"登出"}
+        </button>
+      </nav>
 
-      <main className="container-tool counter-main">
+      <main className="s-main">
         {activeTab === "orders" ? (
           <>
             {/* Rule 9: Single numeric search box */}
-            <Card as="section" padding="md" className="counter-search-card">
-              <form className="stack-xs" onSubmit={handleSearchSubmit}>
-                <label htmlFor="counter-code-search" className="rondo-field-label">
-                  {"快速搜尋付款碼或取餐碼（僅接受數字：3 位數找付款碼收款，4 位數找取餐碼交餐）"}
-                </label>
-                <div className="counter-search-bar">
-                  <div className="counter-search-input-wrap">
+            <section aria-label="搜尋付款碼或取餐碼">
+              <form onSubmit={handleSearchSubmit}>
+                <div className="c-list s-search">
+                  <div className="s-search__field">
                     <input
                       id="counter-code-search"
                       type="text"
@@ -839,289 +963,200 @@ export default function CounterPage() {
                       pattern="[0-9]*"
                       autoComplete="off"
                       maxLength={4}
-                      className="counter-search-input"
+                      className="s-search__input"
                       placeholder="付款碼 3 位或取餐碼 4 位"
+                      aria-label="搜尋付款碼或取餐碼，僅接受數字"
                       value={search.query}
                       onChange={(event) => handleSearchInputChange(event.target.value)}
                     />
                     {search.query.length > 0 ? (
                       <button
                         type="button"
-                        className="counter-search-clear"
+                        className="s-search__clear"
                         aria-label="清除搜尋"
                         onClick={() => {
                           searchAbortRef.current?.abort();
                           setSearch(INITIAL_SEARCH);
                         }}
                       >
-                        {"×"}
+                        <Icon name="close" />
                       </button>
                     ) : null}
                   </div>
-                  <Button type="submit" variant="primary" size="glove" loading={search.loading}>
+                  <button type="submit" className="c-btn c-btn--ink" disabled={search.loading}>
                     {"搜尋"}
-                  </Button>
+                  </button>
                 </div>
-
-                <div className="counter-search-meta">
-                  <span>
-                    {search.query.length === 0
-                      ? "輸入 3 位數查橙色付款碼，輸入 4 位數查綠色取餐碼"
-                      : search.query.length === 3
-                        ? "正在查詢 3 位數付款碼（收款）"
-                        : search.query.length === 4
-                          ? "正在查詢 4 位數取餐碼（交餐）"
-                          : "請繼續輸入至 3 位數（付款碼）或 4 位數（取餐碼）"}
-                  </span>
-                </div>
+                <p className="s-search-hint">
+                  {search.query.length === 0
+                    ? "輸入 3 位數查橙色付款碼，輸入 4 位數查綠色取餐碼"
+                    : search.query.length === 3
+                      ? "正在查詢 3 位數付款碼（收款）"
+                      : search.query.length === 4
+                        ? "正在查詢 4 位數取餐碼（交餐）"
+                        : "請繼續輸入至 3 位數（付款碼）或 4 位數（取餐碼）"}
+                </p>
               </form>
 
               {search.submitted ? (
-                <div className="counter-search-results stack-sm" aria-live="polite">
+                <div aria-live="polite">
                   {search.error !== null ? (
-                    <div className="counter-alert-box counter-alert-box--danger" role="alert">
+                    <div className="s-alert" role="alert">
                       {search.error}
                     </div>
                   ) : search.loading ? (
-                    <p className="text-body-3 text-secondary">{"搜尋中…"}</p>
+                    <div className="c-empty">{"搜尋中…"}</div>
                   ) : search.matches.length === 0 ? (
-                    <div className="counter-search-empty">{"找不到"}</div>
+                    <div className="c-empty">{"找不到"}</div>
                   ) : (
-                    <div className="stack-sm">
-                      <div className="row-between">
-                        <span className="text-label text-secondary">
-                          {`搜尋結果（共 ${search.matches.length} 筆）`}
-                        </span>
-                      </div>
-                      {search.matches.map((order) => (
-                        <OrderCard
-                          key={`search-${order.id}`}
-                          order={order}
-                          now={now}
-                          busy={busyOrderIds.has(order.id)}
-                          showStatusPill
-                          onPay={(target) => void handlePayOrder(target)}
-                          onConfirm={(target) => void handleConfirmOrder(target)}
-                          onComplete={(target) => void handleCompleteOrder(target)}
-                          onRequestUndo={(target) => setUndoTarget(target)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </Card>
-
-            {/* Queue summary & quick jump strip */}
-            <div className="counter-jump-bar" aria-label="各狀態訂單數量">
-              <a href="#queue-waiting-payment" className="counter-jump-pill">
-                <span>{"待付款"}</span>
-                <span className="counter-count-badge counter-count-badge--payment">
-                  {orders.waitingPayment.length}
-                </span>
-              </a>
-              <a href="#queue-waiting-counter" className="counter-jump-pill">
-                <span>{"待櫃檯確認"}</span>
-                <span className="counter-count-badge counter-count-badge--warning">
-                  {orders.waitingCounter.length}
-                </span>
-              </a>
-              <a href="#queue-ready-pickup" className="counter-jump-pill">
-                <span>{"待取餐"}</span>
-                <span className="counter-count-badge counter-count-badge--pickup">
-                  {orders.readyPickup.length}
-                </span>
-              </a>
-              <a href="#queue-making" className="counter-jump-pill">
-                <span>{"製作中"}</span>
-                <span className="counter-count-badge counter-count-badge--info">
-                  {orders.making.length}
-                </span>
-              </a>
-            </div>
-
-            {/* Primary 3 action queues */}
-            <div className="counter-queues-grid">
-              {/* 1. Waiting Payment */}
-              <section id="queue-waiting-payment" className="counter-queue-column">
-                <div className="counter-section-header">
-                  <h2 className="counter-section-title">
-                    <span>{"待付款"}</span>
-                    <span className="counter-count-badge counter-count-badge--payment">
-                      {orders.waitingPayment.length}
-                    </span>
-                  </h2>
-                  <span className="text-small text-tertiary">{"依下單先後"}</span>
-                </div>
-
-                {orders.waitingPayment.length === 0 ? (
-                  <div className="counter-empty-queue">{"目前沒有待付款訂單"}</div>
-                ) : (
-                  <>
-                    {freshWaitingPayment.map((order) => (
-                      <OrderCard
-                        key={order.id}
-                        order={order}
-                        now={now}
-                        busy={busyOrderIds.has(order.id)}
-                        onPay={(target) => void handlePayOrder(target)}
-                      />
-                    ))}
-
-                    {sunkWaitingPayment.length > 0 ? (
-                      <>
-                        <div className="counter-sunk-divider">
-                          <span>{`已超過 15 分鐘未付款（${sunkWaitingPayment.length}）`}</span>
-                        </div>
-                        {sunkWaitingPayment.map((order) => (
+                    <>
+                      <h2 className="c-head">
+                        {"搜尋結果"}
+                        <span className="s-hc">{search.matches.length}</span>
+                      </h2>
+                      <div className="s-cards">
+                        {search.matches.map((order) => (
                           <OrderCard
-                            key={order.id}
+                            key={`search-${order.id}`}
                             order={order}
                             now={now}
                             busy={busyOrderIds.has(order.id)}
-                            onPay={(target) => void handlePayOrder(target)}
+                            locked={locked}
+                            animate={animateCards}
+                            showStatusPill
+                            onPay={(target) => void runLocked(() => handlePayOrder(target))}
+                            onConfirm={(target) => void runLocked(() => handleConfirmOrder(target))}
+                            onComplete={(target) => void runLocked(() => handleCompleteOrder(target))}
+                            onRequestUndo={(target) => setUndoTarget(target)}
                           />
                         ))}
-                      </>
-                    ) : null}
-                  </>
-                )}
-              </section>
-
-              {/* 2. Waiting Counter Confirmation */}
-              <section id="queue-waiting-counter" className="counter-queue-column">
-                <div className="counter-section-header">
-                  <h2 className="counter-section-title">
-                    <span>{"待櫃檯確認"}</span>
-                    <span className="counter-count-badge counter-count-badge--warning">
-                      {orders.waitingCounter.length}
-                    </span>
-                  </h2>
-                  <span className="text-small text-tertiary">{"廚房皆已完成"}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
+              ) : null}
+            </section>
 
-                {orders.waitingCounter.length === 0 ? (
-                  <div className="counter-empty-queue">{"目前沒有待確認出餐的訂單"}</div>
-                ) : (
-                  orders.waitingCounter.map((order) => (
-                    <OrderCard
-                      key={order.id}
-                      order={order}
-                      now={now}
-                      busy={busyOrderIds.has(order.id)}
-                      onConfirm={(target) => void handleConfirmOrder(target)}
-                      onRequestUndo={(target) => setUndoTarget(target)}
-                    />
-                  ))
-                )}
-              </section>
+            <Section
+              title="待確認（廚房做好了）"
+              count={orders.waitingCounter.length}
+              emptyText="目前沒有"
+            >
+              <div className="s-cards">
+                {orders.waitingCounter.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    now={now}
+                    busy={busyOrderIds.has(order.id)}
+                    locked={locked}
+                    animate={animateCards}
+                    onConfirm={(target) => void runLocked(() => handleConfirmOrder(target))}
+                    onRequestUndo={(target) => setUndoTarget(target)}
+                  />
+                ))}
+              </div>
+            </Section>
 
-              {/* 3. Ready for Pickup */}
-              <section id="queue-ready-pickup" className="counter-queue-column">
-                <div className="counter-section-header">
-                  <h2 className="counter-section-title">
-                    <span>{"待取餐"}</span>
-                    <span className="counter-count-badge counter-count-badge--pickup">
-                      {orders.readyPickup.length}
-                    </span>
-                  </h2>
-                  <span className="text-small text-tertiary">{"核對取餐碼交餐"}</span>
-                </div>
-
-                {orders.readyPickup.length === 0 ? (
-                  <div className="counter-empty-queue">{"目前沒有待取餐訂單"}</div>
-                ) : (
-                  orders.readyPickup.map((order) => (
-                    <OrderCard
-                      key={order.id}
-                      order={order}
-                      now={now}
-                      busy={busyOrderIds.has(order.id)}
-                      onComplete={(target) => void handleCompleteOrder(target)}
-                      onRequestUndo={(target) => setUndoTarget(target)}
-                    />
-                  ))
-                )}
-              </section>
-            </div>
-
-            {/* 4. Making (Rule 12 live Kitchen A/B visibility) */}
-            <section id="queue-making" className="counter-secondary-section">
-              <button
-                type="button"
-                className="counter-collapse-toggle"
-                aria-expanded={makingExpanded}
-                onClick={() => setMakingExpanded((prev) => !prev)}
-              >
-                <span className="counter-section-title">
-                  <span>{"製作中（廚房進度）"}</span>
-                  <span className="counter-count-badge counter-count-badge--info">
-                    {orders.making.length}
-                  </span>
-                </span>
-                <span className="text-caption text-secondary">
-                  {makingExpanded ? "收合" : "展開"}
-                </span>
-              </button>
-
-              {makingExpanded ? (
-                orders.making.length === 0 ? (
-                  <div className="counter-empty-queue" style={{ marginTop: "var(--space-3)" }}>
-                    {"目前沒有製作中的訂單"}
-                  </div>
-                ) : (
-                  <div className="counter-making-grid">
-                    {orders.making.map((order) => (
+            <Section title="待收款" count={orders.waitingPayment.length} emptyText="目前沒有">
+              <div className="s-cards">
+                {freshWaitingPayment.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    now={now}
+                    busy={busyOrderIds.has(order.id)}
+                    locked={locked}
+                    animate={animateCards}
+                    onPay={(target) => void runLocked(() => handlePayOrder(target))}
+                  />
+                ))}
+              </div>
+              {sunkWaitingPayment.length > 0 ? (
+                <>
+                  <p className="s-note-line">
+                    {`已超過 ${OVERDUE_MINUTES} 分鐘未付款（${sunkWaitingPayment.length}）`}
+                  </p>
+                  <div className="s-cards">
+                    {sunkWaitingPayment.map((order) => (
                       <OrderCard
                         key={order.id}
                         order={order}
                         now={now}
                         busy={busyOrderIds.has(order.id)}
-                        onRequestUndo={(target) => setUndoTarget(target)}
+                        locked={locked}
+                        animate={animateCards}
+                        onPay={(target) => void runLocked(() => handlePayOrder(target))}
                       />
                     ))}
                   </div>
-                )
+                </>
               ) : null}
-            </section>
+            </Section>
 
-            {/* 5. Completed (collapsed by default) */}
-            <section className="counter-secondary-section">
-              <button
-                type="button"
-                className="counter-collapse-toggle"
-                aria-expanded={completedExpanded}
-                onClick={() => setCompletedExpanded((prev) => !prev)}
-              >
-                <span className="counter-section-title">
-                  <span>{"已結束"}</span>
-                  <span className="counter-count-badge">{orders.completed.length}</span>
-                </span>
-                <span className="text-caption text-secondary">
-                  {completedExpanded ? "收合" : "展開"}
-                </span>
-              </button>
+            <Section title="待交餐" count={orders.readyPickup.length} emptyText="目前沒有">
+              <div className="s-cards">
+                {orders.readyPickup.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    now={now}
+                    busy={busyOrderIds.has(order.id)}
+                    locked={locked}
+                    animate={animateCards}
+                    onComplete={(target) => void runLocked(() => handleCompleteOrder(target))}
+                    onRequestUndo={(target) => setUndoTarget(target)}
+                  />
+                ))}
+              </div>
+            </Section>
 
-              {completedExpanded ? (
-                orders.completed.length === 0 ? (
-                  <div className="counter-empty-queue" style={{ marginTop: "var(--space-3)" }}>
-                    {"尚無已結束的訂單"}
-                  </div>
-                ) : (
-                  <div className="counter-making-grid">
-                    {orders.completed.map((order) => (
-                      <OrderCard
-                        key={order.id}
-                        order={order}
-                        now={now}
-                        busy={busyOrderIds.has(order.id)}
-                        onRequestUndo={(target) => setUndoTarget(target)}
-                      />
-                    ))}
-                  </div>
-                )
+            <Section
+              title="製作中"
+              count={orders.making.length}
+              emptyText="目前沒有"
+              expanded={makingExpanded}
+              onToggle={() => setMakingExpanded((prev) => !prev)}
+            >
+              <div className="s-cards">
+                {orders.making.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    now={now}
+                    busy={busyOrderIds.has(order.id)}
+                    locked={locked}
+                    animate={animateCards}
+                    onRequestUndo={(target) => setUndoTarget(target)}
+                  />
+                ))}
+              </div>
+            </Section>
+
+            <Section
+              title="已結束"
+              count={orders.completedTotal}
+              emptyText="尚無已結束的訂單"
+              expanded={completedExpanded}
+              onToggle={() => setCompletedExpanded((prev) => !prev)}
+            >
+              <div className="s-cards">
+                {orders.completed.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    now={now}
+                    busy={busyOrderIds.has(order.id)}
+                    locked={locked}
+                    animate={animateCards}
+                    onRequestUndo={(target) => setUndoTarget(target)}
+                  />
+                ))}
+              </div>
+              {orders.completedTotal > COMPLETED_SHOWN_MAX ? (
+                <p className="s-note-line">{"更早的訂單請用搜尋找"}</p>
               ) : null}
-            </section>
+            </Section>
           </>
         ) : (
           <MenuManager
@@ -1175,6 +1210,50 @@ export default function CounterPage() {
               onClick={() => setUndoTarget(null)}
             >
               {"取消"}
+            </Button>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={overdueDialog !== null}
+        title="清除逾時未付款"
+        onClose={() => {
+          if (!overdueBusy) {
+            setOverdueDialog(null);
+          }
+        }}
+      >
+        {overdueDialog !== null ? (
+          <div className="stack-md">
+            {overdueDialog.count === 0 ? (
+              <p className="text-body-3 text-secondary">
+                {`目前沒有下單超過 ${OVERDUE_MINUTES} 分鐘仍未付款的訂單，不需要清除。`}
+              </p>
+            ) : (
+              <>
+                <p className="text-body-3 text-secondary">
+                  {`有 ${overdueDialog.count} 張訂單下單超過 ${OVERDUE_MINUTES} 分鐘仍未付款。作廢後無法復原，付款碼會空出來再發。要作廢嗎？`}
+                </p>
+                <Button
+                  variant="danger"
+                  size="glove"
+                  fullWidth
+                  loading={overdueBusy}
+                  onClick={() => void handleConfirmOverdue()}
+                >
+                  {`作廢 ${overdueDialog.count} 張`}
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              size="touch"
+              fullWidth
+              disabled={overdueBusy}
+              onClick={() => setOverdueDialog(null)}
+            >
+              {overdueDialog.count === 0 ? "關閉" : "取消"}
             </Button>
           </div>
         ) : null}

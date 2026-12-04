@@ -7,6 +7,7 @@ import {
   updateCounterPasscode,
   updateKitchenPasscode,
 } from "@/lib/api";
+import { kitchenName } from "@/lib/format";
 
 export interface SettingsModalProps {
   readonly open: boolean;
@@ -175,7 +176,7 @@ export function SettingsModal({
         <hr style={{ border: 0, borderTop: "1px solid var(--border-tertiary)", margin: 0 }} />
 
         <form className="stack-sm" onSubmit={handleSaveKitchen} noValidate>
-          <h3 className="text-headline-6">{"更改廚房 A／B 共用通行碼"}</h3>
+          <h3 className="text-headline-6">{`更改 ${kitchenName("A")}／${kitchenName("B")} 共用通行碼`}</h3>
           {kitchenError !== null ? (
             <div className="counter-alert-box counter-alert-box--danger" role="alert">
               {kitchenError}

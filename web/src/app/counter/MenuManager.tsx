@@ -19,7 +19,7 @@ import {
   type OptionSelectionType,
   type UncategorizedItemSummary,
 } from "@/lib/api";
-import { formatCurrency, formatOptionChoice } from "@/lib/format";
+import { formatCurrency, formatOptionChoice, kitchenName } from "@/lib/format";
 
 export interface MenuManagerProps {
   readonly items: readonly CounterMenuItem[];
@@ -688,7 +688,7 @@ export function MenuManager({
                 <div className="stack-xs">
                   <div className="row-wrap">
                     <h3 className="text-headline-6">{item.name}</h3>
-                    <span className="counter-kitchen-tag">{`廚房 ${item.kitchen}`}</span>
+                    <span className="counter-kitchen-tag">{kitchenName(item.kitchen)}</span>
                     {item.category !== null && item.category.length > 0 ? (
                       <StatusPill tone="info" label={item.category} />
                     ) : null}
@@ -889,7 +889,7 @@ export function MenuManager({
                   disabled={savingItem}
                   onClick={() => setForm((prev) => ({ ...prev, kitchen }))}
                 >
-                  {`廚房 ${kitchen}`}
+                  {kitchenName(kitchen)}
                 </button>
               ))}
             </div>
