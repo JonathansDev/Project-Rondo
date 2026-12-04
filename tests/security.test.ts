@@ -458,6 +458,8 @@ describe("attack table: price tampering, option tampering, quantities, and unpai
     assert.equal(blocked.status, 429);
     assert.equal(blocked.body.error.code, API_ERROR_CODES.ORDER_RATE_LIMITED);
     assert.equal(blocked.body.error.message, "目前點餐人數較多，請稍候再試");
+    // The first of the sixty orders leaves the minute 54 s from now (60 s minus 60 × 100 ms).
+    assert.equal(blocked.headers.get("retry-after"), "54");
 
     const walkIn = await counter.json("POST", API_ROUTES.counterDirectOrder, body("cap-walk"));
     assert.equal(walkIn.status, 201);

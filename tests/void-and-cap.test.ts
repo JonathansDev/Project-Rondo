@@ -39,7 +39,10 @@ import {
   type VoidOverdueOrdersResponse,
   type WsServerMessage,
 } from "../core/src/index.ts";
+import { MemorySocketRegistry, RondoHub, createWorkerApp, nodeSqlite } from "../worker/src/app.ts";
 import {
+  TEST_ORIGIN,
+  TEST_SECRETS,
   completeFirstSetup,
   createTestEnv,
   loginStaff,
@@ -636,6 +639,63 @@ describe("void and overdue count over HTTP (Rules 1, 9, 21)", () => {
     if (customerPayload.channel === "customer") {
       assert.equal(customerPayload.orders[0]?.status, "voided");
     }
+  });
+
+  it("keeps voided orders voided after the order hub restarts, with their payment code still free", async () => {
+    const { env, counter, itemId } = await harness();
+    const customer = env.createClient();
+    const placed = await customerOrder(customer, itemId, "rs-o1");
+    assert.equal(placed.body.order.paymentCode, "001");
+    env.advanceBy(UNPAID_SINK_MS + 1000);
+    const voided = await counter.json<VoidOverdueOrdersResponse>("POST", API_ROUTES.counterVoidOverdue, {
+      actionId: "rs-void",
+    });
+    assert.equal(voided.body.voidedCount, 1);
+
+    const restarted = createWorkerApp(
+      new RondoHub({
+        storage: nodeSqlite(env.db),
+        secrets: TEST_SECRETS,
+        sockets: new MemorySocketRegistry(),
+        now: () => env.getNow(),
+      }),
+    );
+    const call = async <T>(client: TestClient, method: string, path: string, body?: unknown): Promise<T> => {
+      const headers: Record<string, string> = { cookie: client.cookieHeader() };
+      if (body !== undefined) {
+        headers["origin"] = TEST_ORIGIN;
+        headers["content-type"] = "application/json";
+      }
+      const res = await restarted.fetch(
+        new Request(`${TEST_ORIGIN}${path}`, {
+          method,
+          headers,
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        }),
+      );
+      return (await res.json()) as T;
+    };
+
+    const mine = await call<MyOrdersResponse>(customer, "GET", API_ROUTES.myOrders);
+    assert.equal(mine.orders[0]?.status, "voided");
+    assert.equal(mine.orders[0]?.paymentCode, null);
+
+    const overdue = await call<CounterOverdueCountResponse>(counter, "GET", API_ROUTES.counterOverdueCount);
+    assert.equal(overdue.count, 0);
+
+    const report = await call<{ report: { voidedOrderCount: number; paidTotal: number } }>(
+      await loginStaff(env, "admin"),
+      "GET",
+      API_ROUTES.adminReport,
+    );
+    assert.equal(report.report.voidedOrderCount, 1);
+    assert.equal(report.report.paidTotal, 0);
+
+    const next = await call<CreateOrderResponse>(env.createClient(), "POST", API_ROUTES.orders, {
+      actionId: "rs-o2",
+      items: [{ menuItemId: itemId, qty: 1, expectedUnitPrice: 50 }],
+    });
+    assert.equal(next.order.paymentCode, "001");
   });
 });
 
