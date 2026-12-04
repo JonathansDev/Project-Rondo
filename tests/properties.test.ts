@@ -493,7 +493,7 @@ describe("property tests for order state machine, money, options, and CSV", () =
           assert.equal(report.cashDifference, report.actualCash - report.expectedCash);
         }
         const manualPaidSum = Object.values(state.orders)
-          .filter((o) => o.status !== "waiting_payment")
+          .filter((o) => o.status !== "waiting_payment" && o.status !== "voided")
           .reduce((acc, o) => acc + o.total, 0);
         assert.equal(report.paidTotal, manualPaidSum);
       }

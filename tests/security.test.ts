@@ -425,6 +425,47 @@ describe("attack table: price tampering, option tampering, quantities, and unpai
     assert.equal(fourth.status, 409);
     assert.equal(fourth.body.error.code, API_ERROR_CODES.MAX_UNPAID_ORDERS_REACHED);
   });
+
+  it("stops fresh devices after 60 new unpaid orders in a minute, still serves walk-ins, and recovers after the window", async () => {
+    const env = createTestEnv();
+    const counter = await completeFirstSetup(env);
+    const menu = await counter.json<CounterMenuMutationResponse>("POST", API_ROUTES.counterMenu, {
+      actionId: "cap-menu",
+      name: "紅茶",
+      price: 20,
+      kitchen: "B",
+    });
+    const itemId = menu.body.item.id;
+    const body = (actionId: string) => ({
+      actionId,
+      items: [{ menuItemId: itemId, qty: 1, expectedUnitPrice: 20 }],
+    });
+
+    // Sixty brand-new devices (no cookie yet) each place one order.
+    for (let i = 1; i <= 60; i += 1) {
+      const fresh = env.createClient();
+      const res = await fresh.json("POST", API_ROUTES.orders, body(`cap-${i}`));
+      assert.equal(res.status, 201);
+      env.advanceBy(100);
+    }
+
+    const sixtyFirst = env.createClient();
+    const blocked = await sixtyFirst.json<{ error: { code: string; message: string } }>(
+      "POST",
+      API_ROUTES.orders,
+      body("cap-61"),
+    );
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.error.code, API_ERROR_CODES.ORDER_RATE_LIMITED);
+    assert.equal(blocked.body.error.message, "目前點餐人數較多，請稍候再試");
+
+    const walkIn = await counter.json("POST", API_ROUTES.counterDirectOrder, body("cap-walk"));
+    assert.equal(walkIn.status, 201);
+
+    env.advanceBy(60_000);
+    const retry = await sixtyFirst.json("POST", API_ROUTES.orders, body("cap-61-retry"));
+    assert.equal(retry.status, 201);
+  });
 });
 
 describe("attack table: brute force, setup hijacking, DB secret storage, replay, XSS, and audit log", () => {

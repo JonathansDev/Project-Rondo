@@ -35,6 +35,8 @@ interface ItemSpec {
   readonly expectedUnitPrice: number;
 }
 
+// The Lean oracle has no voided status, so this union has no void action and no
+// generated sequence voids an order; voiding is covered by tests/void-and-cap.test.ts.
 type DiffAction =
   | {
       readonly kind: "create_menu_item";
@@ -249,6 +251,11 @@ function formatTsStateSummary(state: DomainState): string {
   const kA = getKitchenOrders(state, "A").length;
   const kB = getKitchenOrders(state, "B").length;
   const board = getPublicBoardView(state);
+  // The oracle counts orders waiting for the counter under ready; the public board
+  // keeps them under preparing, so the board counts are mapped onto the oracle's grouping.
+  const waitingForCounter = Object.values(state.orders).filter(
+    (order) => order.status === "waiting_counter" && order.pickupCode !== null,
+  ).length;
   return [
     String(kA),
     String(kB),
@@ -261,8 +268,8 @@ function formatTsStateSummary(state: DomainState): string {
     report.cashDifference === null ? "-" : String(report.cashDifference),
     String(report.totalCost),
     String(report.totalGrossProfit),
-    String(board.preparing.length),
-    String(board.ready.length),
+    String(board.preparing.length - waitingForCounter),
+    String(board.ready.length + waitingForCounter),
   ].join("|");
 }
 

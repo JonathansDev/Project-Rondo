@@ -241,11 +241,11 @@ describe("HTTP API end-to-end lifecycle (Rule 21)", () => {
     assert.equal(kbDone.status, 200);
     assert.equal(kbDone.body.movedToWaitingCounter, true);
 
-    // Public /board shows 1000 in preparing and 1001 in ready.
+    // Public /board keeps 1000 (making) and 1001 (waiting for the counter) under preparing.
     const boardRes = await anon.json<BoardResponse>("GET", API_ROUTES.board);
     assert.equal(boardRes.status, 200);
-    assert.deepEqual(boardRes.body.preparing, ["1000"]);
-    assert.deepEqual(boardRes.body.ready, ["1001"]);
+    assert.deepEqual([...boardRes.body.preparing].sort(), ["1000", "1001"]);
+    assert.deepEqual(boardRes.body.ready, []);
 
     // 10. Counter confirms and completes order, searches 1001 by pickup code.
     const confirmRes = await counter.json<CounterOrderMutationResponse>(

@@ -310,8 +310,8 @@ describe("order state machine, mixed kitchens, and counter undo (Rules 1, 3, 11,
     assert.equal(doneB.result.order.status, "waiting_counter");
     assert.equal(getKitchenOrders(state, "B").length, 0);
 
-    // Rule 13a: waiting_counter already shows in ready on /board.
-    assert.deepEqual(getPublicBoardView(state), { preparing: [], ready: ["1000"] });
+    // Rule 13a: waiting_counter stays under preparing on /board until the counter confirms.
+    assert.deepEqual(getPublicBoardView(state), { preparing: ["1000"], ready: [] });
 
     // Rule 3: cannot completeOrder directly from waiting_counter.
     const skipConfirm = unwrapError(
@@ -547,14 +547,14 @@ describe("order state machine, mixed kitchens, and counter undo (Rules 1, 3, 11,
             deviceId: `dev-${i % 10}`,
             items: [{ menuItemId: teaId, qty: 1, expectedUnitPrice: 35 }],
           },
-          { now: t0 + i * 10, actor: "customer" },
+          { now: t0 + i * 1000, actor: "customer" },
         ),
       );
       state = unwrap(
         payOrder(
           ord.state,
           { actionId: `wrap-pay-${i}`, orderId: ord.result.order.id },
-          { now: t0 + i * 10 + 5, actor: "counter" },
+          { now: t0 + i * 1000 + 5, actor: "counter" },
         ),
       ).state;
     }
@@ -568,7 +568,7 @@ describe("order state machine, mixed kitchens, and counter undo (Rules 1, 3, 11,
           deviceId: "dev-reuser",
           items: [{ menuItemId: teaId, qty: 1, expectedUnitPrice: 35 }],
         },
-        { now: t0 + 20_000, actor: "customer" },
+        { now: t0 + 1_100_000, actor: "customer" },
       ),
     );
     state = reusingOrder.state;
@@ -579,7 +579,7 @@ describe("order state machine, mixed kitchens, and counter undo (Rules 1, 3, 11,
       undoOrder(
         state,
         { actionId: "undo-col-1", orderId: first.result.order.id },
-        { now: t0 + 21_000, actor: "counter" },
+        { now: t0 + 1_101_000, actor: "counter" },
       ),
     );
     assert.equal(undone.result.order.status, "waiting_payment");
@@ -1060,7 +1060,7 @@ describe("payment code wrap-around, pickup code sequence, and kitchen snapshot a
             deviceId: `dev-${Math.floor(i / 2)}`,
             items: [{ menuItemId: teaId, qty: 1, expectedUnitPrice: 35 }],
           },
-          { now: t0 + i * 10, actor: "customer" },
+          { now: t0 + i * 1000, actor: "customer" },
         ),
       );
       state = created.state;
@@ -1070,7 +1070,7 @@ describe("payment code wrap-around, pickup code sequence, and kitchen snapshot a
           payOrder(
             state,
             { actionId: `seq-pay-${i}`, orderId: created.result.order.id },
-            { now: t0 + i * 10 + 5, actor: "counter" },
+            { now: t0 + i * 1000 + 5, actor: "counter" },
           ),
         ).state;
       }
@@ -1085,7 +1085,7 @@ describe("payment code wrap-around, pickup code sequence, and kitchen snapshot a
           deviceId: "dev-fresh",
           items: [{ menuItemId: teaId, qty: 1, expectedUnitPrice: 35 }],
         },
-        { now: t0 + 20_000, actor: "customer" },
+        { now: t0 + 1_100_000, actor: "customer" },
       ),
     );
     assert.equal(wrapped.result.order.paymentCode, "003");
