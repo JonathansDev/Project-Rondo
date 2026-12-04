@@ -579,6 +579,9 @@ export function OrderFlow({
   const [draftQty, setDraftQty] = useState<number>(1);
   const [draftNote, setDraftNote] = useState<string>("");
 
+  // Cart line waiting for the remove confirmation
+  const [lineToRemoveId, setLineToRemoveId] = useState<string | null>(null);
+
   // Submission state with stable actionId across retries for the same cart payload
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -788,11 +791,14 @@ export function OrderFlow({
   };
 
   const handleRemoveLine = (lineId: string): void => {
+    setLineToRemoveId(null);
     setCart((prev) => prev.filter((line) => line.lineId !== lineId));
     resetSubmitActionId();
     setPriceChangeNotice(null);
     setSubmitError(null);
   };
+
+  const lineToRemoveLine = cart.find((line) => line.lineId === lineToRemoveId) ?? null;
 
   const handleOrderNoteChange = (value: string): void => {
     setOrderNote(value);
@@ -1135,7 +1141,7 @@ export function OrderFlow({
                       variant="ghost"
                       size="sm"
                       disabled={submitting}
-                      onClick={() => handleRemoveLine(line.lineId)}
+                      onClick={() => setLineToRemoveId(line.lineId)}
                     >
                       {"移除"}
                     </Button>
@@ -1203,6 +1209,36 @@ export function OrderFlow({
       )}
 
       <Modal
+        open={lineToRemoveLine !== null}
+        title="從購物車移除"
+        onClose={() => setLineToRemoveId(null)}
+        footer={
+          <div className="rondo-confirm-actions">
+            <Button variant="secondary" size="lg" onClick={() => setLineToRemoveId(null)}>
+              {"保留"}
+            </Button>
+            <Button
+              variant="clay"
+              size="lg"
+              onClick={() => {
+                if (lineToRemoveLine) {
+                  handleRemoveLine(lineToRemoveLine.lineId);
+                }
+              }}
+            >
+              {"移除"}
+            </Button>
+          </div>
+        }
+      >
+        {lineToRemoveLine ? (
+          <p className="text-body-2">
+            {`確定要移除「${lineToRemoveLine.name}」× ${lineToRemoveLine.qty} 嗎？`}
+          </p>
+        ) : null}
+      </Modal>
+
+      <Modal
         open={activeItem !== null}
         title={activeItem?.name ?? ""}
         onClose={closeItemModal}
@@ -1213,15 +1249,17 @@ export function OrderFlow({
                 <label htmlFor="rondo-item-note" className="rondo-field-label">
                   {`品項備註（選填，最多 ${MAX_NOTE_LENGTH} 字）`}
                 </label>
-                <input
+                <textarea
                   id="rondo-item-note"
-                  type="text"
-                  className="rondo-input"
+                  className="rondo-textarea"
                   maxLength={MAX_NOTE_LENGTH}
                   value={draftNote}
                   onChange={(event) => setDraftNote(event.target.value)}
                   placeholder="例如：不要香菜、少冰"
                 />
+                <span className="rondo-field-hint tabular-nums">
+                  {draftNote.length} / {MAX_NOTE_LENGTH}
+                </span>
               </div>
               <Button
                 variant="clay"

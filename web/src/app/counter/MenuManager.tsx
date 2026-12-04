@@ -48,6 +48,10 @@ interface EditableOptionGroup {
   readonly choices: readonly EditableOptionChoice[];
 }
 
+type PendingOptionDelete =
+  | { readonly kind: "group"; readonly groupIndex: number }
+  | { readonly kind: "choice"; readonly groupIndex: number; readonly choiceIndex: number };
+
 interface ItemFormState {
   readonly editingId: string | null;
   readonly name: string;
@@ -150,6 +154,7 @@ export function MenuManager({
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<ItemFormState>(createBlankForm);
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<PendingOptionDelete | null>(null);
   const [savingItem, setSavingItem] = useState(false);
   const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
 
@@ -464,6 +469,40 @@ export function MenuManager({
       optionGroups: prev.optionGroups.filter((_, idx) => idx !== groupIndex),
     }));
   };
+
+  const removeChoice = (groupIndex: number, choiceIndex: number): void => {
+    updateGroup(groupIndex, (current) => ({
+      ...current,
+      choices: current.choices.filter((_, idx) => idx !== choiceIndex),
+    }));
+  };
+
+  const confirmPendingDelete = (): void => {
+    if (pendingDelete === null) {
+      return;
+    }
+    if (pendingDelete.kind === "group") {
+      removeGroup(pendingDelete.groupIndex);
+    } else {
+      removeChoice(pendingDelete.groupIndex, pendingDelete.choiceIndex);
+    }
+    setPendingDelete(null);
+  };
+
+  const pendingDeleteMessage = ((): string => {
+    if (pendingDelete === null) {
+      return "";
+    }
+    const group = form.optionGroups[pendingDelete.groupIndex];
+    const groupName = group && group.title.trim().length > 0 ? group.title.trim() : "未命名群組";
+    if (pendingDelete.kind === "group") {
+      return `確定要刪除選項群組「${groupName}」與其中所有選項嗎？`;
+    }
+    const choiceName = group?.choices[pendingDelete.choiceIndex]?.label.trim() ?? "";
+    return choiceName.length > 0
+      ? `確定要刪除選項「${choiceName}」嗎？`
+      : `確定要刪除群組「${groupName}」中的這個選項嗎？`;
+  })();
 
   const handleSaveItem = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -787,6 +826,7 @@ export function MenuManager({
             setFormOpen(false);
           }
         }}
+        dismissible={pendingDelete === null}
         wide
       >
         <form className="stack-md" onSubmit={handleSaveItem} noValidate>
@@ -951,7 +991,7 @@ export function MenuManager({
                       variant="danger"
                       size="sm"
                       disabled={savingItem}
-                      onClick={() => removeGroup(gIndex)}
+                      onClick={() => setPendingDelete({ kind: "group", groupIndex: gIndex })}
                     >
                       {"刪除群組"}
                     </Button>
@@ -1100,10 +1140,11 @@ export function MenuManager({
                             size="touch"
                             disabled={savingItem || group.choices.length <= 1}
                             onClick={() =>
-                              updateGroup(gIndex, (current) => ({
-                                ...current,
-                                choices: current.choices.filter((_, idx) => idx !== cIndex),
-                              }))
+                              setPendingDelete({
+                                kind: "choice",
+                                groupIndex: gIndex,
+                                choiceIndex: cIndex,
+                              })
                             }
                           >
                             {"刪除"}
@@ -1150,6 +1191,25 @@ export function MenuManager({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Confirm before an option group or option is deleted from the item form */}
+      <Modal
+        open={pendingDelete !== null}
+        title={pendingDelete?.kind === "group" ? "刪除選項群組" : "刪除選項"}
+        onClose={() => setPendingDelete(null)}
+        footer={
+          <div className="row-wrap" style={{ justifyContent: "flex-end" }}>
+            <Button variant="secondary" size="glove" onClick={() => setPendingDelete(null)}>
+              {"取消"}
+            </Button>
+            <Button variant="danger" size="glove" onClick={confirmPendingDelete}>
+              {"刪除"}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-body-2">{pendingDeleteMessage}</p>
       </Modal>
     </div>
   );
