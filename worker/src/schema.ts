@@ -16,6 +16,10 @@ const STATEMENTS = [
     "data TEXT NOT NULL)",
   "CREATE INDEX IF NOT EXISTS orders_by_device ON orders (device_id)",
   "CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+  // One row per accepted customer order in the last minute, keyed by the
+  // hashed network it came from, for the per-address order limit.
+  "CREATE TABLE IF NOT EXISTS network_orders (network_hash TEXT NOT NULL, at INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS network_orders_by_hash ON network_orders (network_hash, at)",
   "CREATE TABLE IF NOT EXISTS cash_settings (key TEXT PRIMARY KEY, value INTEGER)",
   "CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS audit_log (" +
