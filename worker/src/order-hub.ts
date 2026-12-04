@@ -73,7 +73,12 @@ export class OrderHub {
     this.hub.handleWebSocketMessage(ws, message);
   }
 
-  webSocketClose(ws: WebSocket): void {
+  webSocketClose(ws: WebSocket, code: number, reason: string): void {
+    try {
+      ws.close(code, reason);
+    } catch {
+      // Socket is already closed or closed with a non-sendable code.
+    }
     this.hub.handleWebSocketClose(ws);
   }
 
