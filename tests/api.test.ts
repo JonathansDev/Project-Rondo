@@ -303,7 +303,11 @@ describe("HTTP API end-to-end lifecycle (Rule 21)", () => {
     const csvRes = await admin.rawRequest("GET", API_ROUTES.adminReportCsv);
     assert.equal(csvRes.status, 200);
     assert.equal(csvRes.headers.get("content-type"), "text/csv; charset=utf-8");
-    const csvText = await csvRes.text();
+    const csvBytes = new Uint8Array(await csvRes.arrayBuffer());
+    assert.equal(csvBytes[0], 0xef);
+    assert.equal(csvBytes[1], 0xbb);
+    assert.equal(csvBytes[2], 0xbf);
+    const csvText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(csvBytes);
     assert.equal(csvText.startsWith("\uFEFF"), true);
     assert.equal(csvText.includes("香酥雞排"), true);
     assert.equal(csvText.includes("應有現金,1220"), true);
