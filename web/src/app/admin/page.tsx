@@ -839,6 +839,7 @@ export default function AdminPage() {
                 <input
                   id={currentPasswordId}
                   type="password"
+                  inputMode="numeric"
                   className="rondo-input"
                   autoComplete="current-password"
                   value={currentPassword}
@@ -859,6 +860,7 @@ export default function AdminPage() {
                 <input
                   id={newPasswordId}
                   type="password"
+                  inputMode="numeric"
                   className="rondo-input"
                   autoComplete="new-password"
                   minLength={MIN_PASSCODE_LENGTH}
@@ -880,6 +882,7 @@ export default function AdminPage() {
                 <input
                   id={confirmPasswordId}
                   type="password"
+                  inputMode="numeric"
                   className="rondo-input"
                   autoComplete="new-password"
                   minLength={MIN_PASSCODE_LENGTH}

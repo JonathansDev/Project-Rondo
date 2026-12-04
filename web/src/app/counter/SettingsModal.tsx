@@ -136,6 +136,7 @@ export function SettingsModal({
             <input
               id="settings-counter-passcode"
               type="password"
+              inputMode="numeric"
               autoComplete="new-password"
               className="rondo-input"
               value={counterPasscode}
@@ -151,6 +152,7 @@ export function SettingsModal({
             <input
               id="settings-counter-confirm"
               type="password"
+              inputMode="numeric"
               autoComplete="new-password"
               className="rondo-input"
               value={counterConfirm}
@@ -186,6 +188,7 @@ export function SettingsModal({
             <input
               id="settings-kitchen-passcode"
               type="password"
+              inputMode="numeric"
               autoComplete="new-password"
               className="rondo-input"
               value={kitchenPasscode}
@@ -201,6 +204,7 @@ export function SettingsModal({
             <input
               id="settings-kitchen-confirm"
               type="password"
+              inputMode="numeric"
               autoComplete="new-password"
               className="rondo-input"
               value={kitchenConfirm}

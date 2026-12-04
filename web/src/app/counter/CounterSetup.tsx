@@ -104,6 +104,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
               <input
                 id="setup-counter-passcode"
                 type="password"
+                inputMode="numeric"
                 autoComplete="new-password"
                 className="rondo-input"
                 value={counterPasscode}
@@ -120,6 +121,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
               <input
                 id="setup-counter-confirm"
                 type="password"
+                inputMode="numeric"
                 autoComplete="new-password"
                 className="rondo-input"
                 value={counterPasscodeConfirm}
@@ -138,6 +140,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
               <input
                 id="setup-kitchen-passcode"
                 type="password"
+                inputMode="numeric"
                 autoComplete="new-password"
                 className="rondo-input"
                 value={kitchenPasscode}
@@ -154,6 +157,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
               <input
                 id="setup-kitchen-confirm"
                 type="password"
+                inputMode="numeric"
                 autoComplete="new-password"
                 className="rondo-input"
                 value={kitchenPasscodeConfirm}
@@ -172,6 +176,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
               <input
                 id="setup-admin-password"
                 type="password"
+                inputMode="numeric"
                 autoComplete="new-password"
                 className="rondo-input"
                 value={adminPassword}
@@ -191,6 +196,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
               <input
                 id="setup-admin-confirm"
                 type="password"
+                inputMode="numeric"
                 autoComplete="new-password"
                 className="rondo-input"
                 value={adminPasswordConfirm}

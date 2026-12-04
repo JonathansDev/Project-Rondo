@@ -65,6 +65,7 @@ export default function StaffLoginPage() {
   const roleLabelId = useId();
 
   const [selectedRole, setSelectedRole] = useState<StaffRole>("counter");
+  const [roleChosenByUser, setRoleChosenByUser] = useState(false);
   const [passcode, setPasscode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -96,6 +97,7 @@ export default function StaffLoginPage() {
 
   const handleRoleSelect = (role: StaffRole): void => {
     setSelectedRole(role);
+    setRoleChosenByUser(true);
     setErrorMessage(null);
   };
 
@@ -106,7 +108,7 @@ export default function StaffLoginPage() {
     }
 
     if (passcode.length < MIN_PASSCODE_LENGTH) {
-      setErrorMessage(`${secretLabel}至少需 ${MIN_PASSCODE_LENGTH} 個字元`);
+      setErrorMessage(`${secretLabel}至少 ${MIN_PASSCODE_LENGTH} 位數`);
       return;
     }
 
@@ -139,12 +141,12 @@ export default function StaffLoginPage() {
       return;
     }
 
-    if (errorCode === "SETUP_REQUIRED") {
-      setErrorMessage("櫃檯尚未完成首次設定，請先由櫃檯登入設定通行碼");
-      return;
-    }
-
-    if (errorCode === "INVALID_CREDENTIALS" || errorCode === "INVALID_PASSCODE" || error.status === 401) {
+    if (
+      errorCode === "SETUP_REQUIRED" ||
+      errorCode === "INVALID_CREDENTIALS" ||
+      errorCode === "INVALID_PASSCODE" ||
+      error.status === 401
+    ) {
       setErrorMessage(`${secretLabel}不正確，請重新確認`);
       return;
     }
@@ -154,6 +156,12 @@ export default function StaffLoginPage() {
 
   const activeSessionRole =
     sessionInfo && sessionInfo.role !== null && !sessionInfo.needsSetup ? sessionInfo.role : null;
+
+  useEffect(() => {
+    if (activeSessionRole !== null && !roleChosenByUser) {
+      setSelectedRole(activeSessionRole);
+    }
+  }, [activeSessionRole, roleChosenByUser]);
 
   return (
     <div className="surface-tool">
@@ -166,12 +174,6 @@ export default function StaffLoginPage() {
 
           <Card padding="lg" variant="elevated">
             <form className="stack-md" onSubmit={handleSubmit} noValidate>
-              {sessionInfo && !sessionInfo.setupCompleted ? (
-                <div className={styles.notice} role="status">
-                  <span>{"系統尚未完成首次設定，請先選擇「櫃檯」並輸入初始通行碼登入。"}</span>
-                </div>
-              ) : null}
-
               {activeSessionRole ? (
                 <div className={styles.notice} role="status">
                   <span>{`目前已登入：${ROLE_LABELS[activeSessionRole]}`}</span>
@@ -216,6 +218,7 @@ export default function StaffLoginPage() {
                   id={passcodeInputId}
                   type="password"
                   className="rondo-input"
+                  inputMode="numeric"
                   autoComplete="current-password"
                   minLength={MIN_PASSCODE_LENGTH}
                   value={passcode}
@@ -225,7 +228,7 @@ export default function StaffLoginPage() {
                       setErrorMessage(null);
                     }
                   }}
-                  placeholder={`請輸入至少 ${MIN_PASSCODE_LENGTH} 碼${secretLabel}`}
+                  placeholder={`${secretLabel}至少 ${MIN_PASSCODE_LENGTH} 位數`}
                   required
                 />
               </div>
