@@ -1,0 +1,495 @@
+/* Design tokens for Project Rondo following Vega Design System Foundation,
+   Web-Pages (public screens), Tool-Interfaces (staff/admin screens), and Apple HIG.
+   Light and Dark modes follow the operating system automatically. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Warm gray 21-step scale */
+  --gray-000: #ffffff;
+  --gray-050: #faf9f5;
+  --gray-100: #f5f4ed;
+  --gray-150: #f0eee6;
+  --gray-200: #e8e6dc;
+  --gray-250: #dedcd1;
+  --gray-300: #d1cfc5;
+  --gray-350: #c2c0b6;
+  --gray-400: #b0aea5;
+  --gray-450: #9c9a92;
+  --gray-500: #87867f;
+  --gray-550: #73726c;
+  --gray-600: #5e5d59;
+  --gray-650: #4d4c48;
+  --gray-700: #3d3d3a;
+  --gray-750: #30302e;
+  --gray-800: #262624;
+  --gray-850: #1f1e1d;
+  --gray-900: #1a1918;
+  --gray-950: #141413;
+  --gray-1000: #000000;
+
+  /* Brand accents */
+  --clay: #d97757;
+  --clay-interactive: #c6613f;
+  --clay-interactive-hover: #b25232;
+  --oat: #e3dacc;
+
+  /* Surface & text roles (Light default — Web-Pages) */
+  --bg-primary: var(--gray-050);
+  --bg-secondary: var(--gray-100);
+  --bg-tertiary: var(--gray-200);
+  --bg-raised: var(--gray-000);
+  --bg-menu: var(--gray-000);
+
+  --border-primary: var(--gray-350);
+  --border-secondary: var(--gray-250);
+  --border-tertiary: var(--gray-150);
+
+  --text-primary: var(--gray-950);
+  --text-secondary: var(--gray-750);
+  --text-tertiary: var(--gray-600);
+  --text-quaternary: var(--gray-500);
+  --text-accent: #184f95;
+
+  --fill-hover: rgb(0 0 0 / 5%);
+  --fill-selected: rgb(0 0 0 / 9%);
+  --fill-accent: #2a78d6;
+
+  /* Button roles */
+  --button-primary-bg: var(--gray-950);
+  --button-primary-fg: var(--gray-050);
+  --button-primary-hover: var(--gray-750);
+
+  --button-secondary-bg: var(--gray-200);
+  --button-secondary-border: var(--gray-250);
+  --button-secondary-fg: var(--gray-750);
+  --button-secondary-hover: var(--gray-250);
+
+  --button-tertiary-bg: var(--gray-100);
+  --button-tertiary-border: var(--gray-200);
+  --button-tertiary-fg: var(--gray-700);
+  --button-tertiary-hover: var(--gray-200);
+
+  --button-clay-bg: var(--clay-interactive);
+  --button-clay-fg: var(--gray-000);
+  --button-clay-hover: var(--clay-interactive-hover);
+
+  --button-danger-bg: #b53333;
+  --button-danger-fg: #ffffff;
+  --button-danger-hover: #992828;
+
+  --button-ghost-fg: var(--text-primary);
+  --button-ghost-hover: rgb(0 0 0 / 6%);
+
+  --focus-ring: #154c92;
+  --focus-ring-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--focus-ring);
+
+  /* Semantic status colours (always paired with text or icon) */
+  --success: #2f7613;
+  --success-bg: #edf7e8;
+  --success-border: #a8d696;
+
+  --danger: #b53333;
+  --danger-bg: #fdecec;
+  --danger-border: #f0a8a8;
+
+  --warning: #875a08;
+  --warning-bg: #fdf5e3;
+  --warning-border: #e5c47a;
+
+  --info: #1b67b2;
+  --info-bg: #eaf2fb;
+  --info-border: #a3c6ea;
+
+  /* Rondo code identity colours (Rule 5: Payment=Orange 3-digit, Pickup=Green 4-digit) */
+  --color-code-payment: #c2410c;
+  --color-code-payment-bg: #fff3e6;
+  --color-code-payment-border: #f2b580;
+  --color-code-payment-solid-bg: #c2410c;
+  --color-code-payment-solid-fg: #ffffff;
+
+  --color-code-pickup: #15803d;
+  --color-code-pickup-bg: #eafaf0;
+  --color-code-pickup-border: #86d9a2;
+  --color-code-pickup-solid-bg: #15803d;
+  --color-code-pickup-solid-fg: #ffffff;
+
+  /* Public board own-order highlight (Rule 13a: fluorescent highlight) */
+  --color-board-own-bg: #d9f99d;
+  --color-board-own-fg: #141413;
+  --color-board-own-ring: #4d7c0f;
+
+  /* Full-width pickup ready alert (Rule 13) */
+  --color-pickup-alert-bg: #15803d;
+  --color-pickup-alert-fg: #ffffff;
+  --color-pickup-alert-muted: rgb(255 255 255 / 88%);
+
+  /* Kitchen & counter high-contrast modifier and note callouts */
+  --callout-modifier-bg: #f0f4ff;
+  --callout-modifier-border: #9db8f2;
+  --callout-modifier-fg: #14366b;
+
+  --callout-note-bg: #fef7e0;
+  --callout-note-border: #e6b84c;
+  --callout-note-fg: #5c3c00;
+
+  /* Elevation */
+  --shadow-color: rgb(0 0 0 / 15%);
+  --shadow-ring: rgb(0 0 0 / 12.5%);
+  --shadow-card: none;
+  --shadow-panel: none;
+  --shadow-float: 0 4px 32px var(--shadow-color), 0 0 0 0.5px var(--shadow-ring);
+  --backdrop: rgb(20 20 19 / 45%);
+
+  /* Typography */
+  --font-sans: "Google Sans", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  --font-mono: "Google Sans Code", ui-monospace, SFMono-Regular, monospace;
+
+  --text-display-1: clamp(2.625rem, 1.48rem + 4.6vw, 4.5rem);
+  --text-display-2: clamp(2.25rem, 1.2rem + 4.3vw, 4rem);
+  --text-headline-1: clamp(2.125rem, 1.45rem + 2.75vw, 3.25rem);
+  --text-headline-2: clamp(1.875rem, 1.35rem + 2.15vw, 2.75rem);
+  --text-headline-3: clamp(1.75rem, 1.45rem + 1.2vw, 2.25rem);
+  --text-headline-4: clamp(1.4375rem, 1.1rem + 1.38vw, 2rem);
+  --text-headline-5: clamp(1.25rem, 1.07rem + 0.75vw, 1.5625rem);
+  --text-headline-6: clamp(1rem, 0.89rem + 0.45vw, 1.1875rem);
+  --text-body-large: clamp(1.25rem, 1.14rem + 0.45vw, 1.4375rem);
+  --text-body-1: clamp(1.1875rem, 1.15rem + 0.15vw, 1.25rem);
+  --text-body-2: 1.0625rem;
+  --text-body-3: 0.9375rem;
+  --text-caption: 0.875rem;
+  --text-label: 0.8125rem;
+  --text-small: 0.75rem;
+
+  --leading-tight: 1.1;
+  --leading-snug: 1.2;
+  --leading-normal: 1.3;
+  --leading-relaxed: 1.5;
+  --leading-body: 1.55;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* 4px base spacing scale */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --space-32: 128px;
+  --space-50: 200px;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-button: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-full: 9999px;
+
+  /* Touch and gloved control sizes (Apple HIG + Rondo spec) */
+  --target-pointer: 36px;
+  --target-min: 44px;
+  --target-glove: 56px;
+  --target-glove-lg: 64px;
+
+  /* Motion */
+  --duration-fast: 0.12s;
+  --duration-hover: 0.2s;
+  --duration-small: 0.25s;
+  --duration-slow: 0.3s;
+  --duration-enter: 0.55s;
+
+  --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-in-rise: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-opacity: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-in-out-quart: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-snap: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-button: linear(
+    0,
+    0.2459,
+    0.6526,
+    0.9468,
+    1.0764,
+    1.0915,
+    1.0585,
+    1.0219,
+    0.9993,
+    0.9914,
+    0.9921,
+    0.9957,
+    0.9988,
+    1.0004,
+    1
+  );
+
+  /* Layout widths */
+  --width-reading: 720px;
+  --width-public-max: 1120px;
+  --width-tool-max: 1440px;
+
+  /* Z-index layers */
+  --z-sticky: 20;
+  --z-banner: 40;
+  --z-modal: 60;
+  --z-toast: 80;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-primary: var(--gray-950);
+    --bg-secondary: var(--gray-900);
+    --bg-tertiary: var(--gray-800);
+    --bg-raised: var(--gray-900);
+    --bg-menu: var(--gray-850);
+
+    --border-primary: var(--gray-600);
+    --border-secondary: var(--gray-700);
+    --border-tertiary: var(--gray-750);
+
+    --text-primary: var(--gray-050);
+    --text-secondary: var(--gray-400);
+    --text-tertiary: var(--gray-500);
+    --text-quaternary: var(--gray-600);
+    --text-accent: #6da7ec;
+
+    --fill-hover: rgb(255 255 255 / 6%);
+    --fill-selected: rgb(255 255 255 / 11%);
+
+    --button-primary-bg: var(--gray-050);
+    --button-primary-fg: var(--gray-950);
+    --button-primary-hover: var(--gray-200);
+
+    --button-secondary-bg: var(--gray-750);
+    --button-secondary-border: var(--gray-700);
+    --button-secondary-fg: var(--gray-050);
+    --button-secondary-hover: var(--gray-700);
+
+    --button-tertiary-bg: var(--gray-800);
+    --button-tertiary-border: var(--gray-700);
+    --button-tertiary-fg: var(--gray-050);
+    --button-tertiary-hover: var(--gray-750);
+
+    --button-danger-bg: #dc2626;
+    --button-danger-fg: #ffffff;
+    --button-danger-hover: #ef4444;
+
+    --button-ghost-fg: var(--gray-050);
+    --button-ghost-hover: rgb(255 255 255 / 8%);
+
+    --focus-ring: #90c3f6;
+
+    --success: #65bb30;
+    --success-bg: #14260e;
+    --success-border: #2b591a;
+
+    --danger: #fe8181;
+    --danger-bg: #2e1212;
+    --danger-border: #702626;
+
+    --warning: #da9e25;
+    --warning-bg: #2b200a;
+    --warning-border: #694c11;
+
+    --info: #74abe2;
+    --info-bg: #0f2136;
+    --info-border: #214a75;
+
+    --color-code-payment: #fb923c;
+    --color-code-payment-bg: #2d180a;
+    --color-code-payment-border: #7c3812;
+    --color-code-payment-solid-bg: #ea580c;
+    --color-code-payment-solid-fg: #ffffff;
+
+    --color-code-pickup: #4ade80;
+    --color-code-pickup-bg: #0d2617;
+    --color-code-pickup-border: #1f6b3a;
+    --color-code-pickup-solid-bg: #16a34a;
+    --color-code-pickup-solid-fg: #ffffff;
+
+    --color-board-own-bg: #bef264;
+    --color-board-own-fg: #141413;
+    --color-board-own-ring: #ecfccb;
+
+    --color-pickup-alert-bg: #166534;
+    --color-pickup-alert-fg: #ffffff;
+    --color-pickup-alert-muted: rgb(255 255 255 / 90%);
+
+    --callout-modifier-bg: #14233b;
+    --callout-modifier-border: #32578f;
+    --callout-modifier-fg: #d6e6ff;
+
+    --callout-note-bg: #2e2208;
+    --callout-note-border: #8c6614;
+    --callout-note-fg: #fde8a6;
+
+    --shadow-color: rgb(0 0 0 / 30%);
+    --shadow-ring: rgb(0 0 0 / 25%);
+    --backdrop: rgb(0 0 0 / 65%);
+  }
+}
+
+/* Customer surface for Home, Order and Board: Vega warm greys with Apple's
+   inset grouped structure. Every value of the customer screens lives here;
+   customer.css only uses them. The generic roles are re-pointed so shared
+   components (Modal, Toast) match inside the surface. */
+.surface-customer {
+  --c-bg: #f0eee6;
+  --c-surface: #ffffff;
+  --c-label: #141413;
+  --c-label-2: #5e5d59;
+  --c-label-3: #87867f;
+  --c-sep: rgb(20 20 19 / 12%);
+  --c-fill: #e8e6dc;
+  --c-ink-btn: #141413;
+  --c-on-ink: #faf9f5;
+  --c-clay: #c6613f;
+  --c-pay: #c2410c;
+  --c-pick: #15803d;
+  --c-pick-solid: #15803d;
+  --c-on-solid: #ffffff;
+  --c-alert-btn-fg: #14532d;
+  --c-glass: rgb(250 249 245 / 42%);
+  --c-glass-edge: rgb(255 255 255 / 70%);
+  --c-glass-shade: rgb(20 20 19 / 10%);
+  --c-dim: rgb(20 20 19 / 32%);
+
+  /* Measures */
+  --c-col-max: 560px;
+  --c-margin: 16px;
+  --c-radius-list: 26px;
+  --c-radius-control: 12px;
+  --c-radius-tile: 10px;
+  --c-radius-sheet: 14px;
+  --c-row-min: 52px;
+  --c-opt-min: 50px;
+  --c-slot: 44px;
+  --c-btn-h: 54px;
+  --c-bar-h: 56px;
+  --c-bowl-bar: 34px;
+  --c-bowl-home: 92px;
+  --c-lock-gap-home: 8px;
+  --c-lock-gap-bar: 4px;
+  --c-alert-code: min(132px, calc((100vw - 48px) / 2.5));
+
+  /* Motion */
+  --c-dur-sheet: 0.5s;
+  --c-dur-dim: 0.35s;
+  --c-dur-cart: 0.55s;
+  --c-dur-pop: 0.4s;
+  --c-dur-drop: 0.6s;
+  --c-dur-code-in: 0.7s;
+  --c-dur-code-out: 0.35s;
+  --c-dur-alert: 0.55s;
+
+  --bg-primary: var(--c-bg);
+  --bg-raised: var(--c-surface);
+  --bg-secondary: var(--c-surface);
+  --bg-tertiary: var(--c-fill);
+  --text-primary: var(--c-label);
+  --text-secondary: var(--c-label-2);
+  --text-tertiary: var(--c-label-2);
+  --border-secondary: var(--c-sep);
+  --border-tertiary: var(--c-sep);
+  --backdrop: var(--c-dim);
+}
+
+@media (prefers-color-scheme: dark) {
+  .surface-customer {
+    --c-bg: #141413;
+    --c-surface: #1f1e1d;
+    --c-label: #faf9f5;
+    --c-label-2: #b0aea5;
+    --c-label-3: #87867f;
+    --c-sep: rgb(250 249 245 / 12%);
+    --c-fill: #30302e;
+    --c-ink-btn: #faf9f5;
+    --c-on-ink: #141413;
+    --c-pay: #fb923c;
+    --c-pick: #4ade80;
+    --c-glass: rgb(31 30 29 / 42%);
+    --c-glass-edge: rgb(255 255 255 / 12%);
+    --c-glass-shade: rgb(0 0 0 / 45%);
+    --c-dim: rgb(0 0 0 / 50%);
+  }
+}
+
+/* Tool-Interfaces surface for Counter, Kitchen, Staff Login, and Admin screens */
+.surface-tool,
+.tool {
+  --bg-primary: #fcfcfb;
+  --bg-secondary: #f9f9f7;
+  --bg-tertiary: #f0eee6;
+  --bg-raised: #ffffff;
+  --bg-menu: #ffffff;
+
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-tertiary: #6e6c67;
+  --text-accent: #184f95;
+
+  --border-tertiary: rgb(0 0 0 / 10%);
+  --border-secondary: rgb(0 0 0 / 14%);
+  --border-primary: rgb(0 0 0 / 20%);
+
+  --fill-hover: rgb(0 0 0 / 5%);
+  --fill-selected: rgb(0 0 0 / 10%);
+  --fill-accent: #2a78d6;
+
+  --button-primary-bg: #0b0b0b;
+  --button-primary-fg: #ffffff;
+  --button-primary-hover: #2c2c2a;
+
+  --shadow-card: 0 0 0 1px var(--border-tertiary), 0 4px 24px rgb(0 0 0 / 6%);
+  --shadow-panel: 0 0 0 1px var(--border-tertiary), 0 1px 2px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 8%);
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 8%);
+  --backdrop: rgb(0 0 0 / 40%);
+  --focus-ring-shadow: 0 0 0 1px var(--fill-accent), 0 0 6px 1px #cde2fb;
+}
+
+@media (prefers-color-scheme: dark) {
+  .surface-tool,
+  .tool {
+    --bg-primary: #151515;
+    --bg-secondary: #0b0b0b;
+    --bg-tertiary: #222220;
+    --bg-raised: #1a1a19;
+    --bg-menu: #20201f;
+
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-tertiary: #96948d;
+    --text-accent: #6da7ec;
+
+    --border-tertiary: rgb(255 255 255 / 10%);
+    --border-secondary: rgb(255 255 255 / 14%);
+    --border-primary: rgb(255 255 255 / 20%);
+
+    --fill-hover: rgb(255 255 255 / 5%);
+    --fill-selected: rgb(255 255 255 / 10%);
+
+    --button-primary-bg: #ffffff;
+    --button-primary-fg: #0b0b0b;
+    --button-primary-hover: #e8e6dc;
+
+    --shadow-card: 0 0 0 1px var(--border-tertiary), 0 4px 24px rgb(0 0 0 / 16%);
+    --shadow-panel: 0 0 0 1px var(--border-tertiary), 0 1px 2px rgb(0 0 0 / 14%), 0 2px 8px rgb(0 0 0 / 18%);
+    --shadow-float: 0 8px 24px rgb(0 0 0 / 32%), 0 2px 6px rgb(0 0 0 / 20%);
+    --backdrop: rgb(0 0 0 / 55%);
+    --focus-ring-shadow: 0 0 0 1px var(--fill-accent), 0 0 6px 1px rgb(109 167 236 / 45%);
+  }
+}

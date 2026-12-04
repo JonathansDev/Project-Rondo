@@ -1,0 +1,30 @@
+name = "rondo"
+main = "worker/src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Served only at its own custom domain; the *.workers.dev address and
+# per-version preview addresses stay off.
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "rondo.jonathans.dev", custom_domain = true }]
+
+# Static screens produced by `npm run build:web` (Next.js static export).
+# Files that match an asset are served directly; every other path, including
+# all of /api/*, reaches the Worker, which can also call env.ASSETS.
+[assets]
+directory = "web/out"
+binding = "ASSETS"
+
+# All shared state lives in one Durable Object backed by SQLite.
+[[durable_objects.bindings]]
+name = "ORDER_HUB"
+class_name = "OrderHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["OrderHub"]
+
+# Secrets are never written here. Set each one once with `wrangler secret put`:
+#   PASSCODE_KEY              key for the HMAC of passcodes and the admin password
+#   DEVICE_KEY                key for the HMAC signature of device identifiers
+#   INITIAL_COUNTER_PASSCODE  one-time counter passcode for the first login

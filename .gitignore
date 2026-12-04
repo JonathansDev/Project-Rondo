@@ -7,3 +7,10 @@ node_modules/
 .wrangler/
 target/
 .lake/
+web/out/
+web/.next/
+web/next-env.d.ts
+lean/.lake/
+.dev.vars
+.env
+.env.*

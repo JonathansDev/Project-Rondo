@@ -35,8 +35,15 @@ Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills
 
 - Name: Project Rondo (his call, 12-04).
 - Division of work as in 〈Who does what〉. Antigravity pushes only to `antigravity` and opens a pull request into `main`; `main` is protected so a pull request merges only when CI is green, and Claude merges it after verifying, showing him the commit message first. The branch keeps unverified code away from `main`, which is what gets deployed (his calls, 12-04).
-- Public GitHub repository `JonathansDev/Project-Rondo` without a README, for GitHub Actions' free minutes; `Vega/` stays out of it. It turns private when the Worker is first deployed (his calls, 12-04).
+- Public GitHub repository `JonathansDev/Project-Rondo` without a README, for GitHub Actions' free minutes; `Vega/` stays out of it. It stays public after the Worker is deployed (his calls, 12-04 and 12-05).
 - Only his own GitHub account may push or open pull requests: he is the only collaborator, GitHub's interaction limit is set to collaborators only, CI never runs a stranger's pull request without his approval, and CI's token is read-only (his call, 12-04).
 - Everything the screens do goes through an HTTP API, and every action anyone can take (ordering, confirming payment, finishing, handing over, the closing report) is one API call, so Claude can verify every case and edge case by calling the API directly; screens hold no logic the API does not (his call, 12-04).
 - The shared rules file is `GEMINI.md`, not `AGENTS.md` (his call, 12-04).
 - Screens follow Vega's design system and Apple's HIG, fonts included (his call, 12-04).
+- The live site is served only at `rondo.jonathans.dev`; the `*.workers.dev` and preview addresses stay off (`wrangler.toml`) (his call, 12-04).
+- Unpaid-order spam is met by a counter button that voids orders unpaid for over 15 minutes and frees their payment codes, a site-wide cap of 60 new customer orders a minute with walk-ins excluded, and a limit of 30 a minute per network address (an IPv6 /64 counts as one) inside the Worker, since the zone's one free Cloudflare rate-limit rule belongs to another project and stays untouched (his calls, 12-04 and 12-05; spec rules 8 and 9).
+- Screens follow the approved design sample `~/Vega/Other/Review/2026-12-04-Rondo-Design-Sample-Warm.html`: warm greys, inset grouped lists, the Bowl + Rondo lockup, Material Symbols Rounded icons, and one next-step button per staff order card (his calls, 12-04).
+- Agents sent for this project are Sonnet, or Haiku where he names it (his call, 12-04).
+- Screens name kitchen A "Meat" and kitchen B "Soda", the English word alone, through `kitchenName` in `web/src/lib/format.ts`; the API keeps A and B, and both kitchens share one passcode (his calls, 12-05; spec rules 11 and 15).
+- Amounts read "$120"; light and dark follow the device with no switch (his calls, 12-05; spec rule 6 and 〈細節〉).
+- He checks the screens himself and does not review each commit message before a push to this repository (his calls, 12-05).
