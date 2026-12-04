@@ -1051,7 +1051,7 @@ export function OrderFlow({
       ) : (
         <section className="stack-lg" aria-label="確認訂單">
           <div className="row-between">
-            <h2 className="text-headline-5">{"確認訂單內容"}</h2>
+            <h2 className="text-headline-5">{mode === "counter-direct" ? "確認代客訂單" : "確認訂單內容"}</h2>
             <span className="text-caption text-secondary tabular-nums">
               {`共 ${totalItemCount} 份`}
             </span>

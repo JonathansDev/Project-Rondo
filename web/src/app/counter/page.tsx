@@ -828,7 +828,7 @@ export default function CounterPage() {
             <Card as="section" padding="md" className="counter-search-card">
               <form className="stack-xs" onSubmit={handleSearchSubmit}>
                 <label htmlFor="counter-code-search" className="rondo-field-label">
-                  {"快速搜尋號碼（僅接受數字：3 位數找付款碼收款，4 位數找取餐碼交餐）"}
+                  {"快速搜尋付款碼或取餐碼（僅接受數字：3 位數找付款碼收款，4 位數找取餐碼交餐）"}
                 </label>
                 <div className="counter-search-bar">
                   <div className="counter-search-input-wrap">
@@ -840,7 +840,7 @@ export default function CounterPage() {
                       autoComplete="off"
                       maxLength={4}
                       className="counter-search-input"
-                      placeholder="輸入 3 位數付款碼（如 001）或 4 位數取餐碼（如 1000）"
+                      placeholder="付款碼 3 位或取餐碼 4 位"
                       value={search.query}
                       onChange={(event) => handleSearchInputChange(event.target.value)}
                     />

@@ -493,7 +493,7 @@ export default function CallBoardPage() {
               {order.pickupCode ? (
                 <div className="stack-xs" style={{ alignItems: "flex-start" }}>
                   <CodeBadge kind="pickup" code={order.pickupCode} size="hero" showLabel />
-                  <span className="rondo-pickup-alert-sub">{"建議截圖保存號碼"}</span>
+                  <span className="rondo-pickup-alert-sub">{"建議截圖保存取餐碼"}</span>
                 </div>
               ) : null}
             </div>
@@ -559,7 +559,7 @@ export default function CallBoardPage() {
                       <p className="text-body-2" style={{ fontWeight: "var(--weight-semibold)" }}>
                         {"請至櫃檯付款"}
                       </p>
-                      <p className="text-caption text-tertiary">{"建議截圖保存號碼"}</p>
+                      <p className="text-caption text-tertiary">{"建議截圖保存付款碼"}</p>
                     </div>
                   ) : null}
 
@@ -569,7 +569,7 @@ export default function CallBoardPage() {
                       <p className="text-body-2" style={{ fontWeight: "var(--weight-semibold)" }}>
                         {"正在準備中"}
                       </p>
-                      <p className="text-caption text-tertiary">{"建議截圖保存號碼"}</p>
+                      <p className="text-caption text-tertiary">{"建議截圖保存取餐碼"}</p>
                     </div>
                   ) : null}
 
@@ -597,7 +597,7 @@ export default function CallBoardPage() {
             </div>
 
             {board.preparing.length === 0 ? (
-              <div className="rondo-tray-empty">{"目前無準備中號碼"}</div>
+              <div className="rondo-tray-empty">{"目前無準備中的取餐碼"}</div>
             ) : (
               <div
                 className={`rondo-ice-grid${
@@ -613,7 +613,7 @@ export default function CallBoardPage() {
                       aria-label={isOwn ? `準備中取餐碼 ${code}（您的訂單）` : `準備中取餐碼 ${code}`}
                     >
                       <span>{code}</span>
-                      {isOwn ? <span className="rondo-ice-cell-own-tag">{"您的號碼"}</span> : null}
+                      {isOwn ? <span className="rondo-ice-cell-own-tag">{"您的取餐碼"}</span> : null}
                     </div>
                   );
                 })}
@@ -630,7 +630,7 @@ export default function CallBoardPage() {
             </div>
 
             {board.ready.length === 0 ? (
-              <div className="rondo-tray-empty">{"目前無待取餐號碼"}</div>
+              <div className="rondo-tray-empty">{"目前無待取餐的取餐碼"}</div>
             ) : (
               <div
                 className={`rondo-ice-grid${
@@ -648,7 +648,7 @@ export default function CallBoardPage() {
                       aria-label={isOwn ? `請取餐取餐碼 ${code}（您的訂單）` : `請取餐取餐碼 ${code}`}
                     >
                       <span>{code}</span>
-                      {isOwn ? <span className="rondo-ice-cell-own-tag">{"您的號碼"}</span> : null}
+                      {isOwn ? <span className="rondo-ice-cell-own-tag">{"您的取餐碼"}</span> : null}
                     </div>
                   );
                 })}

@@ -48,7 +48,7 @@ export function SettingsModal({
   const handleSaveCounter = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (counterPasscode.length < MIN_PASSCODE_LENGTH) {
-      setCounterError(`櫃檯通行碼至少需 ${MIN_PASSCODE_LENGTH} 位字元`);
+      setCounterError(`櫃檯通行碼至少 ${MIN_PASSCODE_LENGTH} 位數`);
       return;
     }
     if (counterPasscode !== counterConfirm) {
@@ -85,7 +85,7 @@ export function SettingsModal({
   const handleSaveKitchen = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (kitchenPasscode.length < MIN_PASSCODE_LENGTH) {
-      setKitchenError(`廚房通行碼至少需 ${MIN_PASSCODE_LENGTH} 位字元`);
+      setKitchenError(`廚房通行碼至少 ${MIN_PASSCODE_LENGTH} 位數`);
       return;
     }
     if (kitchenPasscode !== kitchenConfirm) {
@@ -131,7 +131,7 @@ export function SettingsModal({
           ) : null}
           <div className="rondo-field">
             <label htmlFor="settings-counter-passcode" className="rondo-field-label">
-              {`新的櫃檯通行碼（至少 ${MIN_PASSCODE_LENGTH} 位）`}
+              {`新的櫃檯通行碼（至少 ${MIN_PASSCODE_LENGTH} 位數）`}
             </label>
             <input
               id="settings-counter-passcode"
@@ -183,7 +183,7 @@ export function SettingsModal({
           ) : null}
           <div className="rondo-field">
             <label htmlFor="settings-kitchen-passcode" className="rondo-field-label">
-              {`新的廚房共用通行碼（至少 ${MIN_PASSCODE_LENGTH} 位）`}
+              {`新的廚房共用通行碼（至少 ${MIN_PASSCODE_LENGTH} 位數）`}
             </label>
             <input
               id="settings-kitchen-passcode"

@@ -27,19 +27,19 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
 
   const validate = (): string | null => {
     if (counterPasscode.length < MIN_PASSCODE_LENGTH) {
-      return `新的櫃檯通行碼至少需 ${MIN_PASSCODE_LENGTH} 位字元`;
+      return `新的櫃檯通行碼至少 ${MIN_PASSCODE_LENGTH} 位數`;
     }
     if (counterPasscode !== counterPasscodeConfirm) {
       return "兩次輸入的櫃檯通行碼不一致";
     }
     if (kitchenPasscode.length < MIN_PASSCODE_LENGTH) {
-      return `廚房共用通行碼至少需 ${MIN_PASSCODE_LENGTH} 位字元`;
+      return `廚房共用通行碼至少 ${MIN_PASSCODE_LENGTH} 位數`;
     }
     if (kitchenPasscode !== kitchenPasscodeConfirm) {
       return "兩次輸入的廚房通行碼不一致";
     }
     if (adminPassword.length < MIN_PASSCODE_LENGTH) {
-      return `管理密碼至少需 ${MIN_PASSCODE_LENGTH} 位字元`;
+      return `管理密碼至少 ${MIN_PASSCODE_LENGTH} 位數`;
     }
     if (adminPassword !== adminPasswordConfirm) {
       return "兩次輸入的管理密碼不一致";
@@ -86,7 +86,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
         </div>
 
         <div className="counter-alert-box counter-alert-box--info">
-          {`所有通行碼與密碼至少需 ${MIN_PASSCODE_LENGTH} 位字元。管理密碼設定完成後，只能由管理頁更改。`}
+          {`所有通行碼與密碼至少 ${MIN_PASSCODE_LENGTH} 位數。管理密碼設定完成後，只能由管理頁更改。`}
         </div>
 
         {errorMessage !== null ? (
@@ -99,7 +99,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
           <div className="stack-sm">
             <div className="rondo-field">
               <label htmlFor="setup-counter-passcode" className="rondo-field-label">
-                {`新的櫃檯通行碼（至少 ${MIN_PASSCODE_LENGTH} 位）`}
+                {`新的櫃檯通行碼（至少 ${MIN_PASSCODE_LENGTH} 位數）`}
               </label>
               <input
                 id="setup-counter-passcode"
@@ -135,7 +135,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
           <div className="stack-sm">
             <div className="rondo-field">
               <label htmlFor="setup-kitchen-passcode" className="rondo-field-label">
-                {`廚房 A／B 共用通行碼（至少 ${MIN_PASSCODE_LENGTH} 位）`}
+                {`廚房 A／B 共用通行碼（至少 ${MIN_PASSCODE_LENGTH} 位數）`}
               </label>
               <input
                 id="setup-kitchen-passcode"
@@ -171,7 +171,7 @@ export function CounterSetup({ onSetupComplete }: CounterSetupProps) {
           <div className="stack-sm">
             <div className="rondo-field">
               <label htmlFor="setup-admin-password" className="rondo-field-label">
-                {`管理密碼（至少 ${MIN_PASSCODE_LENGTH} 位）`}
+                {`管理密碼（至少 ${MIN_PASSCODE_LENGTH} 位數）`}
               </label>
               <input
                 id="setup-admin-password"

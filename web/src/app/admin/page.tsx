@@ -489,7 +489,7 @@ export default function AdminPage() {
       return;
     }
     if (newPassword.length < MIN_PASSCODE_LENGTH) {
-      setPasswordError(`新密碼至少需 ${MIN_PASSCODE_LENGTH} 個字元`);
+      setPasswordError(`新密碼至少 ${MIN_PASSCODE_LENGTH} 位數`);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -555,7 +555,7 @@ export default function AdminPage() {
       <header className={styles.header}>
         <div className={`container-tool ${styles.headerInner}`}>
           <div>
-            <h1 className="text-headline-4">{"管理後台"}</h1>
+            <h1 className="text-headline-4">{"管理頁"}</h1>
             <p className={styles.sectionSub}>{"成本設定、現金對帳與營業報表"}</p>
           </div>
 
@@ -855,7 +855,7 @@ export default function AdminPage() {
 
               <div className="rondo-field">
                 <label htmlFor={newPasswordId} className="rondo-field-label">
-                  {`新管理密碼（至少 ${MIN_PASSCODE_LENGTH} 碼）`}
+                  {`新管理密碼（至少 ${MIN_PASSCODE_LENGTH} 位數）`}
                 </label>
                 <input
                   id={newPasswordId}
