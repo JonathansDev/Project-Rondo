@@ -307,7 +307,7 @@ describe("HTTP API end-to-end lifecycle (Rule 21)", () => {
     assert.equal(csvBytes[0], 0xef);
     assert.equal(csvBytes[1], 0xbb);
     assert.equal(csvBytes[2], 0xbf);
-    const csvText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(csvBytes);
+    const csvText = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(csvBytes);
     assert.equal(csvText.startsWith("\uFEFF"), true);
     assert.equal(csvText.includes("香酥雞排"), true);
     assert.equal(csvText.includes("應有現金,1220"), true);
