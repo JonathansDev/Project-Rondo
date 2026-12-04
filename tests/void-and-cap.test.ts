@@ -641,7 +641,7 @@ describe("void and overdue count over HTTP (Rules 1, 9, 21)", () => {
     }
   });
 
-  it("keeps voided orders voided after the order hub restarts, with their payment code still free", async () => {
+  it("keeps voided orders voided after the order hub restarts, and payment codes continue from the next number", async () => {
     const { env, counter, itemId } = await harness();
     const customer = env.createClient();
     const placed = await customerOrder(customer, itemId, "rs-o1");
@@ -695,7 +695,9 @@ describe("void and overdue count over HTTP (Rules 1, 9, 21)", () => {
       actionId: "rs-o2",
       items: [{ menuItemId: itemId, qty: 1, expectedUnitPrice: 50 }],
     });
-    assert.equal(next.order.paymentCode, "001");
+    // A freed code is issued again only when the codes wrap past 999 (see the
+    // allocator test above); until then numbering continues where it was.
+    assert.equal(next.order.paymentCode, "002");
   });
 });
 
