@@ -99,10 +99,17 @@ theorem payOrder_advances_one_step (state nextState : DomainState) (orderId : St
           injection hpair with hst _
           subst hst
           have hoid : o.id = orderId := (findOrder_mem hfind).2
-          refine ⟨_, ?_, hwait, ?_, ?_⟩
+          refine ⟨{ o with
+            status := .making
+            pickupCode := some (toString state.counters.nextPickupCode)
+            paidAt := some now
+            items := routedItems
+            kitchenStatus :=
+              { kitchenA := { required := hasA, done := false, doneAt := none }
+                kitchenB := { required := hasB, done := false, doneAt := none } } },
+            ?_, hwait, rfl, ?_⟩
           · rw [← hoid]
             exact findOrder_upsertOrder_self state.orders _
-          · rfl
           · rw [hwait]
             rfl
 
@@ -133,7 +140,11 @@ theorem kitchenComplete_stays_making_or_advances_one_step
         injection hpair with hst _
         subst hst
         have hoid : o.id = orderId := (findOrder_mem hfind).2
-        refine ⟨_, ?_, hmaking, ?_, ?_, ?_, ?_⟩
+        refine ⟨{ o with
+          kitchenStatus := o.kitchenStatus.markDone k now
+          status := if (o.kitchenStatus.markDone k now).allDone then .waiting_counter else .making
+          waitingCounterAt := if (o.kitchenStatus.markDone k now).allDone then some now else o.waitingCounterAt },
+          ?_, hmaking, ?_, ?_, ?_, ?_⟩
         · rw [← hoid]
           exact findOrder_upsertOrder_self state.orders _
         · cases (o.kitchenStatus.markDone k now).allDone <;> simp
@@ -163,10 +174,9 @@ theorem confirmOrder_advances_one_step (state nextState : DomainState) (orderId 
     injection hpair with hst _
     subst hst
     have hoid : o.id = orderId := (findOrder_mem hfind).2
-    refine ⟨_, ?_, hwc, ?_, ?_⟩
+    refine ⟨{ o with status := .ready_pickup, counterConfirmedAt := some now }, ?_, hwc, rfl, ?_⟩
     · rw [← hoid]
       exact findOrder_upsertOrder_self state.orders _
-    · rfl
     · rw [hwc]
       rfl
 
@@ -189,10 +199,9 @@ theorem completeOrder_advances_one_step (state nextState : DomainState) (orderId
     injection hpair with hst _
     subst hst
     have hoid : o.id = orderId := (findOrder_mem hfind).2
-    refine ⟨_, ?_, hrp, ?_, ?_⟩
+    refine ⟨{ o with status := .completed, completedAt := some now }, ?_, hrp, rfl, ?_⟩
     · rw [← hoid]
       exact findOrder_upsertOrder_self state.orders _
-    · rfl
     · rw [hrp]
       rfl
 
