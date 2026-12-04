@@ -11,6 +11,7 @@ import {
   MAX_UNPAID_ORDERS_PER_DEVICE,
   MIN_ITEM_QTY,
   NEW_ORDER_WINDOW_MS,
+  ORDER_RATE_LIMITED_MESSAGE,
   PAYMENT_CODE_MAX,
   PAYMENT_CODE_MIN,
   PICKUP_CODE_START,
@@ -912,7 +913,7 @@ export function createOrder(
       if (newOrdersInWindow >= MAX_NEW_UNPAID_ORDERS_PER_WINDOW) {
         return fail(
           API_ERROR_CODES.ORDER_RATE_LIMITED,
-          "目前點餐人數較多，請稍候再試",
+          ORDER_RATE_LIMITED_MESSAGE,
           {
             retryAfterSeconds: Math.max(
               1,

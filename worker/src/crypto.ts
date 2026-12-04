@@ -102,6 +102,11 @@ export async function readDeviceId(deviceKey: string, signed: string | undefined
   return (await hmacVerifyHex(deviceKey, `device:${id}`, signature)) ? id : null;
 }
 
+/** The only form of a client network that is ever stored: an HMAC under the device key. */
+export function hashNetworkKey(deviceKey: string, network: string): Promise<string> {
+  return hmacHex(deviceKey, `network:${network}`);
+}
+
 /** A new 256-bit staff or admin session token, as hex. */
 export function newSessionToken(): string {
   return randomHex(TOKEN_BYTES);

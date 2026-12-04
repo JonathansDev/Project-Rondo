@@ -101,6 +101,8 @@ export interface RequestOptions {
   readonly origin?: string | null;
   readonly omitOrigin?: boolean;
   readonly rawCookies?: string;
+  /** Extra request headers, such as the client address Cloudflare adds. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface JsonHttpResult<T = Record<string, unknown>> {
@@ -176,7 +178,7 @@ export class TestClient {
     body?: unknown,
     opts?: RequestOptions,
   ): Promise<Response> {
-    const headers = new Headers();
+    const headers = new Headers(opts?.headers);
     const cookieStr = opts?.rawCookies ?? this.cookieHeader();
     if (cookieStr.length > 0) {
       headers.set("cookie", cookieStr);

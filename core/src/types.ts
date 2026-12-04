@@ -42,6 +42,10 @@ export const MAX_UNPAID_ORDERS_PER_DEVICE = 3;
 export const UNPAID_SINK_MS = 15 * 60 * 1000;
 export const MAX_NEW_UNPAID_ORDERS_PER_WINDOW = 60;
 export const NEW_ORDER_WINDOW_MS = 60 * 1000;
+/** Customer orders one network address may place within `NEW_ORDER_WINDOW_MS`. */
+export const MAX_ORDERS_PER_IP_PER_WINDOW = 30;
+/** What a customer sees when either order limit refuses an order. */
+export const ORDER_RATE_LIMITED_MESSAGE = "目前點餐人數較多，請稍候再試";
 export const COUNTER_COMPLETED_LIMIT = 50;
 export const COUNTER_DIRECT_DEVICE_ID = "counter_direct";
 export const PAYMENT_CODE_MIN = 1;

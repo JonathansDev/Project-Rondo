@@ -1,6 +1,9 @@
 import {
   API_ERROR_CODES,
   API_ROUTES,
+  MAX_ORDERS_PER_IP_PER_WINDOW,
+  NEW_ORDER_WINDOW_MS,
+  ORDER_RATE_LIMITED_MESSAGE,
   STAFF_ROLES,
   UNPAID_SINK_MS,
   WS_CHANNELS,
@@ -85,6 +88,7 @@ import { Auth, type IssuedSession, type SecretChange, type Session } from "./aut
 import { endOfBusinessDay, type Clock } from "./clock.ts";
 import {
   clearCookie,
+  hashNetworkKey,
   issueDeviceId,
   readCookie,
   readDeviceId,
@@ -98,6 +102,7 @@ import {
   notFoundResponse,
   readJsonObject,
 } from "./http.ts";
+import { CLIENT_IP_HEADER, networkKey } from "./ip-limit.ts";
 import { applySchema } from "./schema.ts";
 import {
   MemorySocketRegistry,
@@ -356,6 +361,15 @@ export class RondoHub {
       const items = payload["items"] as readonly CreateOrderItemInput[];
       const note = payload["note"] as string | undefined;
 
+      const network = networkKey(request.headers.get(CLIENT_IP_HEADER));
+      const networkHash = network === null ? null : await hashNetworkKey(this.secrets.deviceKey, network);
+      if (networkHash !== null && this.lookupIdempotency(actionId, this.now()) === null) {
+        const retryAfterSeconds = this.networkOrderRetryAfter(networkHash, this.now());
+        if (retryAfterSeconds !== null) {
+          return this.orderRateLimitedResponse(retryAfterSeconds, headers);
+        }
+      }
+
       const res = this.runDomainMutation(
         actionId,
         "customer",
@@ -374,7 +388,14 @@ export class RondoHub {
         deviceId,
       );
       if (!res.ok) {
+        const retryAfterSeconds = res.error.details?.["retryAfterSeconds"];
+        if (res.error.code === API_ERROR_CODES.ORDER_RATE_LIMITED && typeof retryAfterSeconds === "number") {
+          return this.orderRateLimitedResponse(retryAfterSeconds, headers);
+        }
         return errorResponse(res.error.code, res.error.message, res.error.details, headers);
+      }
+      if (networkHash !== null && !res.outcome.deduplicated) {
+        this.db.run("INSERT INTO network_orders (network_hash, at) VALUES (?, ?)", networkHash, this.now());
       }
       const body: CreateOrderResponse = {
         version: res.version,
@@ -1301,6 +1322,35 @@ export class RondoHub {
       return errorResponse(API_ERROR_CODES.FORBIDDEN, "沒有權限執行此操作", undefined, headers);
     }
     return null;
+  }
+
+  /**
+   * Seconds until the network may order again, or null while it is under
+   * `MAX_ORDERS_PER_IP_PER_WINDOW` orders in the last `NEW_ORDER_WINDOW_MS`.
+   * Uses the same window as the site-wide cap in `createOrder`.
+   */
+  private networkOrderRetryAfter(networkHash: string, now: number): number | null {
+    this.db.run("DELETE FROM network_orders WHERE at <= ?", now - NEW_ORDER_WINDOW_MS);
+    const row = this.db.get<{ count: number; oldest: number | null }>(
+      "SELECT COUNT(*) AS count, MIN(at) AS oldest FROM network_orders WHERE network_hash = ?",
+      networkHash,
+    );
+    if (row === undefined || row.oldest === null || row.count < MAX_ORDERS_PER_IP_PER_WINDOW) {
+      return null;
+    }
+    return Math.max(1, Math.ceil((row.oldest + NEW_ORDER_WINDOW_MS - now) / 1000));
+  }
+
+  /** The refusal for both order limits (site-wide and per network), with a Retry-After header. */
+  private orderRateLimitedResponse(retryAfterSeconds: number, headers: Headers): Response {
+    const out = new Headers(headers);
+    out.set("retry-after", String(retryAfterSeconds));
+    return errorResponse(
+      API_ERROR_CODES.ORDER_RATE_LIMITED,
+      ORDER_RATE_LIMITED_MESSAGE,
+      { retryAfterSeconds },
+      out,
+    );
   }
 
   private authFailureResponse(

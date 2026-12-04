@@ -1,4 +1,14 @@
-import type { SelectedOptionSnapshot } from "../../../core/src/types.ts";
+import type { Kitchen, SelectedOptionSnapshot } from "../../../core/src/types.ts";
+
+/**
+ * The name every screen shows for a kitchen. The API and stored data keep the
+ * codes A and B; only what people read uses these names.
+ */
+const KITCHEN_NAMES: Readonly<Record<Kitchen, string>> = { A: "Meat", B: "Soda" };
+
+export function kitchenName(kitchen: Kitchen): string {
+  return KITCHEN_NAMES[kitchen];
+}
 
 const taipeiTimeFormatter = new Intl.DateTimeFormat("zh-TW", {
   timeZone: "Asia/Taipei",
