@@ -228,7 +228,8 @@ export type AuditActionType =
   | "logout"
   | "update_counter_passcode"
   | "update_kitchen_passcode"
-  | "update_admin_password";
+  | "update_admin_password"
+  | "clear_records";
 
 export interface AuditEvent {
   readonly id: string;

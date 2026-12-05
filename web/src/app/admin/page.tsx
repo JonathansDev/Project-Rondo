@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { ConnectionBanner, StatusPill, useToast } from "@/components";
+import { ConnectionBanner, Sheet, StatusPill, useToast } from "@/components";
 import {
+  clearRecords,
   createActionId,
   getAdminMenu,
   getAdminReport,
@@ -73,6 +74,8 @@ export default function AdminPage() {
   const currentPasswordId = useId();
   const newPasswordId = useId();
   const confirmPasswordId = useId();
+  const clearPasswordId = useId();
+  const clearFormId = useId();
 
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -105,6 +108,11 @@ export default function AdminPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [savingPassword, setSavingPassword] = useState(false);
+
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearPassword, setClearPassword] = useState("");
+  const [clearError, setClearError] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
 
   const applyServerReportAndMenu = useCallback(
     (nextReport: AdminReport, nextMenu: readonly AdminMenuItem[]) => {
@@ -523,6 +531,51 @@ export default function AdminPage() {
     showToast({ message: "管理密碼已更新", tone: "success" });
   };
 
+  const closeClearSheet = useCallback(() => {
+    if (clearing) {
+      return;
+    }
+    setClearOpen(false);
+    setClearPassword("");
+    setClearError(null);
+  }, [clearing]);
+
+  const handleClearRecords = async (event?: FormEvent<HTMLFormElement>): Promise<void> => {
+    event?.preventDefault();
+    if (clearing) {
+      return;
+    }
+    if (clearPassword.length === 0) {
+      setClearError("請輸入管理密碼");
+      return;
+    }
+
+    setClearing(true);
+    setClearError(null);
+    const result = await clearRecords(clearPassword);
+    setClearing(false);
+
+    if (!result.ok) {
+      if (result.error.status === 401 && result.error.code === "UNAUTHORIZED") {
+        router.replace("/staff");
+        return;
+      }
+      if (result.error.code === "RATE_LIMITED" && result.error.retryAfterSeconds !== undefined) {
+        setClearError(`嘗試次數過多，請於 ${result.error.retryAfterSeconds} 秒後再試`);
+        return;
+      }
+      setClearError(result.error.message);
+      return;
+    }
+
+    openingCashDirtyRef.current = false;
+    actualCashDirtyRef.current = false;
+    setClearOpen(false);
+    setClearPassword("");
+    showToast({ message: `已永久刪除 ${result.data.deletedOrders} 張訂單與操作紀錄`, tone: "success" });
+    void fetchAdminData();
+  };
+
   const handleLogout = async (): Promise<void> => {
     if (loggingOut) {
       return;
@@ -837,7 +890,66 @@ export default function AdminPage() {
             </form>
           </div>
         </section>
+
+        <section aria-label="永久刪除所有記錄">
+          <h2 className="c-head">{"永久刪除所有記錄"}</h2>
+          <p className="c-sub">{"刪除所有訂單、開店金額、實點現金與操作紀錄，付款碼與取餐碼從頭發；菜單、成本與密碼保留"}</p>
+          <div className="s-submit">
+            <button type="button" className="c-btn c-btn--danger" onClick={() => setClearOpen(true)}>
+              {"永久刪除所有記錄"}
+            </button>
+          </div>
+        </section>
       </main>
+
+      <Sheet
+        open={clearOpen}
+        title="永久刪除所有記錄"
+        onClose={closeClearSheet}
+        footer={
+          <>
+            <button type="submit" form={clearFormId} className="c-btn c-btn--danger" disabled={clearing}>
+              {clearing ? "刪除中…" : "永久刪除"}
+            </button>
+            <button type="button" className="c-btn c-btn--soft" disabled={clearing} onClick={closeClearSheet}>
+              {"取消"}
+            </button>
+          </>
+        }
+      >
+        <form id={clearFormId} className="c-list" onSubmit={(event) => void handleClearRecords(event)} noValidate>
+          <div className="s-form">
+            <p>
+              {`將永久刪除 ${report.paidOrderCount + report.unpaidOrderCount + report.voidedOrderCount} 張訂單與所有操作紀錄，無法復原。需要的話請先下載 CSV。`}
+            </p>
+            <div className="s-field">
+              <label htmlFor={clearPasswordId} className="s-field__label">
+                {"管理密碼"}
+              </label>
+              <input
+                id={clearPasswordId}
+                type="password"
+                inputMode="numeric"
+                className="s-field__input"
+                autoComplete="current-password"
+                value={clearPassword}
+                onChange={(event) => {
+                  setClearPassword(event.target.value);
+                  if (clearError !== null) {
+                    setClearError(null);
+                  }
+                }}
+                required
+              />
+            </div>
+            {clearError !== null ? (
+              <div className="s-field__error" role="alert">
+                {clearError}
+              </div>
+            ) : null}
+          </div>
+        </form>
+      </Sheet>
     </div>
   );
 }

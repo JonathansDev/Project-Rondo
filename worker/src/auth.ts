@@ -250,6 +250,27 @@ export class Auth {
     return this.applySecretChange(session, "admin", newPassword);
   }
 
+  /**
+   * Asks a signed-in admin for the admin password again before an action that
+   * cannot be undone; a wrong password counts toward the device's lockout.
+   */
+  async confirmAdminPassword(
+    deviceId: string,
+    session: Session,
+    password: unknown,
+  ): Promise<{ ok: true } | { ok: false; reason: "setup_required" | "forbidden" } | AttemptRejected> {
+    if (!this.isSetupComplete() || session.needsSetup) {
+      return { ok: false, reason: "setup_required" };
+    }
+    if (session.role !== "admin") {
+      return { ok: false, reason: "forbidden" };
+    }
+    if (typeof password !== "string") {
+      return { ok: false, reason: "invalid" };
+    }
+    return this.guardedAttempt(deviceId, () => this.checkLogin("admin", password));
+  }
+
   private async applySecretChange(
     session: Session,
     scope: SecretScope,

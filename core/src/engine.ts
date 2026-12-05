@@ -216,6 +216,28 @@ export function createInitialState(): DomainState {
   };
 }
 
+/**
+ * The state after every record is permanently deleted: no orders, both cash
+ * amounts back to their initial values, and payment and pickup codes issued
+ * from the start again. Menu, costs and settings stay. Order, menu and audit
+ * sequence numbers keep counting so an internal id is never issued twice.
+ */
+export function clearRecords(state: DomainState): DomainState {
+  const initial = createInitialState();
+  return {
+    ...state,
+    orders: {},
+    counters: {
+      ...state.counters,
+      nextPaymentCode: initial.counters.nextPaymentCode,
+      nextPickupCode: initial.counters.nextPickupCode,
+    },
+    cash: initial.cash,
+    idempotency: {},
+    auditLog: [],
+  };
+}
+
 export function canonicalizePayload(value: unknown): string {
   if (value === undefined) {
     return "null";

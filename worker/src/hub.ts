@@ -7,6 +7,7 @@ import {
   STAFF_ROLES,
   UNPAID_SINK_MS,
   WS_CHANNELS,
+  clearRecords,
   completeOrder,
   confirmOrder,
   createDirectOrder,
@@ -47,6 +48,7 @@ import {
   type AuditActor,
   type AuditEvent,
   type BoardResponse,
+  type ClearRecordsResponse,
   type CounterMenuMutationResponse,
   type CounterMenuResponse,
   type CounterOrderMutationResponse,
@@ -1133,6 +1135,34 @@ export class RondoHub {
       return jsonResponse(body, 200, headers);
     }
 
+    if (method === "POST" && pathname === API_ROUTES.adminClearRecords) {
+      const denied = this.requireStaff(session, ["admin"], headers);
+      if (denied !== null) {
+        return denied;
+      }
+      const deviceId = await this.ensureDevice(cookieHeader, headers);
+      const payload = await readJsonObject(request);
+      if (payload === null) {
+        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
+      }
+      const confirmed = await this.auth.confirmAdminPassword(deviceId, session!, payload["password"]);
+      if (!confirmed.ok) {
+        if (confirmed.reason === "forbidden") {
+          return errorResponse(API_ERROR_CODES.FORBIDDEN, "沒有權限執行此操作", undefined, headers);
+        }
+        this.recordAuthAudit("admin", "login_failed", null, { scope: "clear_records", reason: confirmed.reason });
+        return this.authFailureResponse(
+          confirmed.reason,
+          confirmed.reason === "locked" || confirmed.reason === "rate_limited" ? confirmed.retryAfterSeconds : undefined,
+          headers,
+        );
+      }
+      const deletedOrders = this.clearAllRecords();
+      this.recordAuthAudit("admin", "clear_records", null, { deletedOrders });
+      const body: ClearRecordsResponse = { version: this.version, deletedOrders };
+      return jsonResponse(body, 200, headers);
+    }
+
     return notFoundResponse(headers);
   }
 
@@ -1514,6 +1544,39 @@ export class RondoHub {
     this.version = nextVersion;
     this.broadcast(notifyChannels, customerDeviceFilter);
     return { ok: true, outcome, version: this.version };
+  }
+
+  /**
+   * Permanently deletes every order, both cash amounts, the audit log and the
+   * remembered action ids, restarts payment and pickup codes, and pushes the
+   * emptied state to every screen. Returns how many orders were deleted.
+   */
+  private clearAllRecords(): number {
+    const deletedOrders = Object.keys(this.state.orders).length;
+    const next = clearRecords(this.state);
+    const nextVersion = this.version + 1;
+    const now = this.now();
+    this.db.transaction(() => {
+      this.db.run("DELETE FROM orders");
+      this.db.run("DELETE FROM audit_log");
+      this.db.run("DELETE FROM idempotency");
+      this.db.run("DELETE FROM events");
+      this.writeCounter("nextPaymentCode", next.counters.nextPaymentCode);
+      this.writeCounter("nextPickupCode", next.counters.nextPickupCode);
+      this.writeCash("openingCash", next.cash.openingCash);
+      this.writeCash("actualCash", next.cash.actualCash);
+      this.writeCounter("version", nextVersion);
+      this.db.run(
+        "INSERT INTO events (version, at, summary) VALUES (?, ?, ?)",
+        nextVersion,
+        now,
+        JSON.stringify({ action: "clear_records", orders: [], menu: [] }),
+      );
+    });
+    this.state = next;
+    this.version = nextVersion;
+    this.broadcast(WS_CHANNELS);
+    return deletedOrders;
   }
 
   private recordAuthAudit(
