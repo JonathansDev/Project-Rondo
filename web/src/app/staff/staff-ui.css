@@ -140,7 +140,7 @@
 }
 
 .s-note-line {
-  margin: 8px 34px 0;
+  margin: 8px var(--c-inset-text) 0;
   font-size: 13px;
   color: var(--c-label-3);
 }
@@ -375,7 +375,7 @@
 }
 
 .s-search-hint {
-  margin: 8px 34px 0;
+  margin: 8px var(--c-inset-text) 0;
   font-size: 13px;
   color: var(--c-label-3);
 }
@@ -561,8 +561,19 @@
 
 .s-table th:first-child,
 .s-table td:first-child {
+  padding-left: var(--c-row-pad);
   text-align: left;
   white-space: normal;
+}
+
+.s-table th:last-child,
+.s-table td:last-child {
+  padding-right: var(--c-row-pad);
+}
+
+/* A block of the older card components placed straight in a staff page keeps the side margin. */
+.s-inset {
+  margin: 0 var(--c-margin);
 }
 
 .s-table th {

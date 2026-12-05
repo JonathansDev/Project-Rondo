@@ -208,7 +208,7 @@
 
 /* ---------- headings and grouped lists ---------- */
 .c-head {
-  margin: 22px 34px 8px;
+  margin: 22px var(--c-inset-text) 8px;
   font-size: 15px;
   font-weight: 600;
   color: var(--c-label-2);
@@ -219,7 +219,7 @@
 }
 
 .c-sub {
-  margin: -4px 34px 8px;
+  margin: -4px var(--c-inset-text) 8px;
   font-size: 13px;
   color: var(--c-label-3);
 }
@@ -246,7 +246,7 @@
   gap: 10px;
   width: 100%;
   min-height: var(--c-row-min);
-  padding: 4px 8px 4px 18px;
+  padding: 4px 8px 4px var(--c-row-pad);
   border: 0;
   background: none;
   color: inherit;
@@ -263,7 +263,7 @@ button.c-row {
   content: "";
   position: absolute;
   top: 0;
-  left: 18px;
+  left: var(--c-row-pad);
   right: 20px;
   height: 0.5px;
   background: var(--c-sep);
@@ -386,10 +386,16 @@ button.c-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 20px;
+  margin: 0 var(--c-inset-text);
   min-height: 60px;
   font-size: 15px;
   color: var(--c-label-3);
+}
+
+/* Inside a box that already sits at the side margin, only the row padding is left to add. */
+.c-mine .c-empty,
+.c-tiles .c-empty {
+  margin: 0 var(--c-row-pad);
 }
 
 .c-state {
@@ -937,7 +943,6 @@ button.c-row {
 
 .c-tiles .c-empty {
   grid-column: 1 / -1;
-  margin: 0;
 }
 
 .c-board-end {

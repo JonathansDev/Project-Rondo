@@ -1159,18 +1159,20 @@ export default function CounterPage() {
             </Section>
           </>
         ) : (
-          <MenuManager
-            items={menuItems}
-            categoriesEnabled={categoriesEnabled}
-            categories={categories}
-            onMenuStateUpdated={(next) => {
-              setCategoriesEnabled(next.categoriesEnabled);
-              setCategories(next.categories);
-              setMenuItems(next.items);
-            }}
-            onMenuRefresh={refreshMenuOnly}
-            onUnauthorized={redirectToStaff}
-          />
+          <div className="s-inset">
+            <MenuManager
+              items={menuItems}
+              categoriesEnabled={categoriesEnabled}
+              categories={categories}
+              onMenuStateUpdated={(next) => {
+                setCategoriesEnabled(next.categoriesEnabled);
+                setCategories(next.categories);
+                setMenuItems(next.items);
+              }}
+              onMenuRefresh={refreshMenuOnly}
+              onUnauthorized={redirectToStaff}
+            />
+          </div>
         )}
       </main>
 
