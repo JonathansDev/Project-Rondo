@@ -769,7 +769,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4);
   border-bottom: 1px solid var(--border-tertiary);
   flex-shrink: 0;
 }
@@ -801,7 +801,7 @@ textarea {
 }
 
 .rondo-modal-body {
-  padding: var(--space-5);
+  padding: var(--space-5) var(--space-4);
   overflow-y: auto;
   flex: 1 1 auto;
 }
@@ -811,7 +811,7 @@ textarea {
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4);
   padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border-tertiary);
   background-color: var(--bg-raised);

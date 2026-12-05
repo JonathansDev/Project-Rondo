@@ -371,6 +371,9 @@
   /* Measures */
   --c-col-max: 560px;
   --c-margin: 16px;
+  /* Text outside a box lines up with the text inside list rows: the side margin plus a row's leading padding. */
+  --c-inset-text: 34px;
+  --c-row-pad: calc(var(--c-inset-text) - var(--c-margin));
   --c-radius-list: 26px;
   --c-radius-control: 12px;
   --c-radius-tile: 10px;
