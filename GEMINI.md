@@ -47,3 +47,5 @@ Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills
 - Screens name kitchen A "Meat" and kitchen B "Soda", the English word alone, through `kitchenName` in `web/src/lib/format.ts`; the API keeps A and B, and both kitchens share one passcode (his calls, 12-05; spec rules 11 and 15).
 - Amounts read "$120"; light and dark follow the device with no switch (his calls, 12-05; spec rule 6 and 〈細節〉).
 - He checks the screens himself and does not review each commit message before a push to this repository (his calls, 12-05).
+- Layout: every box sits 16 points (`--c-margin`) from the screen edge and text outside a box, empty-state lines included, lines up at 34 points (`--c-inset-text`); only the home page buttons (24) and the top bar (20) keep the design sample's values (his call, 12-05).
+- The admin page can permanently delete all orders, cash amounts and the audit log after the admin password is given again, keeping menu, costs and passcodes (his call, 12-05; spec rule 17a).
