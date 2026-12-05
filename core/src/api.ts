@@ -46,6 +46,7 @@ export const API_ROUTES = {
   adminReport: "/api/admin/report",
   adminReportCsv: "/api/admin/report.csv",
   adminEvents: "/api/admin/events",
+  adminClearRecords: "/api/admin/clear-records",
 } as const;
 
 export const WS_CHANNELS = ["board", "customer", "counter", "kitchen", "admin"] as const;
@@ -143,6 +144,16 @@ export interface UpdatePasscodeRequest {
 export interface UpdateAdminPasswordRequest {
   readonly currentPassword: string;
   readonly newPassword: string;
+}
+
+/** Permanently deletes every order, both cash amounts and the audit log; the admin password is asked again. */
+export interface ClearRecordsRequest {
+  readonly password: string;
+}
+
+export interface ClearRecordsResponse {
+  readonly version: number;
+  readonly deletedOrders: number;
 }
 
 export interface UpdatePasscodeResponse {

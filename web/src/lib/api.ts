@@ -42,6 +42,8 @@ import {
   type UpdateMenuItemRequest,
   type UpdatePasscodeRequest,
   type UpdatePasscodeResponse,
+  type ClearRecordsRequest,
+  type ClearRecordsResponse,
 } from "../../../core/src/api.ts";
 import {
   API_ERROR_CODES,
@@ -435,6 +437,14 @@ export function updateAdminPassword(
   return requestJson<UpdatePasscodeResponse>(API_ROUTES.adminAuth, {
     method: "POST",
     body: input,
+  });
+}
+
+export function clearRecords(password: string): Promise<ApiResult<ClearRecordsResponse>> {
+  const body: ClearRecordsRequest = { password };
+  return requestJson<ClearRecordsResponse>(API_ROUTES.adminClearRecords, {
+    method: "POST",
+    body,
   });
 }
 

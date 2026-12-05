@@ -91,6 +91,8 @@ export type {
   AdminReportResponse,
   ApiErrorResponse,
   BoardResponse,
+  ClearRecordsRequest,
+  ClearRecordsResponse,
   CounterMenuMutationResponse,
   CounterMenuResponse,
   CounterOrderMutationResponse,
@@ -137,6 +139,7 @@ export type {
 export {
   canonicalizePayload,
   checkIdempotencyRecord,
+  clearRecords,
   completeOrder,
   confirmOrder,
   createDirectOrder,
