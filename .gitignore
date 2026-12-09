@@ -1,4 +1,6 @@
-Vega/
+Vega/.tmp/*
+!Vega/.tmp/*.md
+!Vega/.tmp/*.html
 .DS_Store
 Icon?
 node_modules/

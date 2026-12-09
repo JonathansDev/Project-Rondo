@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Rondo：後端路線怎麼選</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --gray-050: #faf9f5; --gray-100: #f5f4ed; --gray-200: #e8e6dc; --gray-250: #dedcd1;
+  --gray-400: #b0aea5; --gray-500: #87867f; --gray-600: #5e5d59; --gray-700: #3d3d3a;
+  --gray-750: #30302e; --gray-800: #262624; --gray-900: #1a1918; --gray-950: #141413;
+  --clay: #d97757;
+  --bg-primary: light-dark(var(--gray-050), var(--gray-950));
+  --bg-raised: light-dark(#ffffff, var(--gray-900));
+  --bg-tertiary: light-dark(var(--gray-200), var(--gray-800));
+  --border-secondary: light-dark(var(--gray-250), var(--gray-700));
+  --text-primary: light-dark(var(--gray-950), var(--gray-050));
+  --text-secondary: light-dark(var(--gray-750), var(--gray-400));
+  --text-tertiary: light-dark(var(--gray-600), var(--gray-500));
+  --success: light-dark(#2f7613, #65bb30);
+  --danger: light-dark(#b53333, #fe8181);
+  --warning: light-dark(#875a08, #da9e25);
+  --info: light-dark(#1b67b2, #74abe2);
+  --font-sans: "Anthropic Sans", "Noto Sans TC", system-ui, sans-serif;
+  --font-mono: "Anthropic Mono", ui-monospace, monospace;
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font: 16px/1.7 var(--font-sans); }
+main { max-width: 980px; margin: 0 auto; padding: 48px 24px 96px; }
+h1 { font-size: 32px; line-height: 1.3; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 48px 0 12px; }
+h3 { font-size: 17px; margin: 24px 0 8px; }
+p, li { color: var(--text-secondary); }
+.lead { font-size: 18px; color: var(--text-secondary); }
+.card { background: var(--bg-raised); border: 1px solid var(--border-secondary); border-radius: var(--radius-lg); padding: 20px 24px; margin: 16px 0; }
+.rec { border-left: 4px solid var(--clay); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border-secondary); }
+th { color: var(--text-primary); background: var(--bg-tertiary); }
+td { color: var(--text-secondary); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; margin-right: 4px; }
+.p { color: var(--success); border: 1px solid var(--success); }
+.t { color: var(--info); border: 1px solid var(--info); }
+.r { color: var(--warning); border: 1px solid var(--warning); }
+.n { color: var(--danger); border: 1px solid var(--danger); }
+.layers td:first-child { color: var(--text-primary); font-weight: 600; white-space: nowrap; }
+code { font: 14px var(--font-mono); background: var(--bg-tertiary); padding: 1px 5px; border-radius: 4px; }
+.src { font-size: 13px; color: var(--text-tertiary); }
+.src a { color: var(--text-tertiary); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Project Rondo：後端路線怎麼選</h1>
+<p class="lead">你希望「核心邏輯用 Lean 4 證明、後端用 Rust、跑在 Cloudflare」。這頁說明四條可行路線，每條到底「證明」到哪一層、哪些只是「測試過」、哪些只能「相信」別人的工具。看完再回到對話裡選。</p>
+
+<div class="card rec">
+<h3 style="margin-top:0">我的建議：路線 C（Lean 寫規格與證明，Rust 實作，兩邊自動對照）</h3>
+<p>它是目前唯一「工具都成熟、Antigravity 寫得出來、我驗得了」又保有 Lean 與 Rust 的路。代價是：Rust 程式本身沒有被證明，只是在雲端 CI 上用大量隨機訂單情境，和已證明的 Lean 版本逐筆對過答案。</p>
+</div>
+
+<h2>先講一件事：沒有「Lean 直接變成 Rust」的工具</h2>
+<p>Lean 4 官方只會把程式翻成 C 語言。反方向的 Aeneas 可以把 <b>Rust 翻成 Lean</b>，讓你在 Lean 裡證明 Rust 程式的性質，但它只支援「安全 Rust 的一個子集」，仍是研究工具。所以「從 Lean 得到 Rust」目前只能用 B 或 C 的方式逼近。</p>
+
+<h2>四個詞先講清楚</h2>
+<table class="layers">
+<tr><td><span class="tag p">已證明</span></td><td>Lean 的檢查器確認：對<b>所有</b>可能的情況都成立，不是挑幾個試。前提是證明裡沒有「先跳過」（<code>sorry</code>）或自己加的公理，這兩樣我驗收時會逐一掃描。</td></tr>
+<tr><td><span class="tag t">測試過</span></td><td>跑過很多情境都對，但沒跑到的情況不保證。</td></tr>
+<tr><td><span class="tag r">相信工具</span></td><td>證明和測試都沒碰到，只能相信編譯器、Cloudflare 等別人的工具沒出錯。</td></tr>
+<tr><td><span class="tag n">風險高</span></td><td>目前沒有現成可用的做法，要自己打通，可能做到一半卡住。</td></tr>
+</table>
+
+<h2>四條路線比較</h2>
+<table>
+<tr><th style="width:16%">路線</th><th>怎麼做</th><th style="width:28%">「已證明」到哪一層</th><th style="width:18%">風險與工作量</th></tr>
+<tr>
+<td><b>A</b><br>Lean → C → WASM</td>
+<td>核心邏輯用 Lean 寫並證明，Lean 翻成 C，再用 Emscripten 編成 WebAssembly（瀏覽器與 Cloudflare 都能跑的程式格式）放上 Workers。沒有 Rust。</td>
+<td><span class="tag p">已證明</span>Lean 程式本身<br><span class="tag r">相信工具</span>Lean 翻 C、Emscripten、Lean 執行環境在 WASM 上能正常運作</td>
+<td><span class="tag n">風險高</span>Lean 官方沒有支援把一般程式編成 WASM；社群回報它的執行環境依賴作業系統功能，直接編譯「無法正常運作」。免費方案每次請求只給 10 毫秒 CPU，啟動 Lean 執行環境可能就超過。</td>
+</tr>
+<tr>
+<td><b>B</b><br>Rust + Aeneas</td>
+<td>核心邏輯用 Rust 寫成一個不碰網路的純計算模組，Aeneas 把它翻成 Lean，再在 Lean 裡證明它的性質。</td>
+<td><span class="tag p">已證明</span>Rust 核心邏輯（照 Aeneas 翻出來的版本）<br><span class="tag r">相信工具</span>Aeneas 翻譯正確、Rust 編譯器、WASM、Cloudflare</td>
+<td><span class="tag n">風險高</span>證明最強，但 Aeneas 只支援 Rust 的一部分（例如巢狀迴圈裡的提早結束還不支援），證明要對著機器翻出來的程式寫，非常費工；Antigravity 能否寫好沒有把握。</td>
+</tr>
+<tr>
+<td><b>C</b><br>Lean 規格 + Rust 實作 + 自動對照<br><span class="tag p" style="margin-top:4px">建議</span></td>
+<td>先用 Lean 寫一份「標準答案版」的核心邏輯並證明它的性質；Rust 另外照規格實作。CI 隨機產生上萬組訂單操作順序，兩邊各跑一次，答案必須完全一樣（差異測試）。可再加 Kani（Rust 的自動檢查工具）在一定範圍內檢查所有輸入，例如金額不會溢位。</td>
+<td><span class="tag p">已證明</span>Lean 標準答案版<br><span class="tag t">測試過</span>Rust 與標準答案一致<br><span class="tag r">相信工具</span>Rust 編譯器、WASM、Cloudflare</td>
+<td>中等。工具都是成熟的；Lean 證明的量取決於要保證的性質，狀態機與金額這種大小的證明 Antigravity 寫得出來，我驗收時能逐條檢查。</td>
+</tr>
+<tr>
+<td><b>D</b><br>同 C，但實作改用 TypeScript</td>
+<td>和 C 一樣有 Lean 標準答案與自動對照，只是後端直接用 Cloudflare 原生的 TypeScript 寫，不經過 Rust 與 WASM。</td>
+<td>與 C 相同（Rust 換成 TypeScript）</td>
+<td>最低。Cloudflare 的即時連線（Durable Objects）原生就是 TypeScript，少一層翻譯；但不符合你「後端用 Rust」的希望。</td>
+</tr>
+</table>
+
+<h2>不論選哪條，都會先證明的性質</h2>
+<ul>
+<li>訂單只能照順序前進：下單 → 已付款 → 廚房完成 → 櫃檯確認 → 結束，不會跳步、倒退或重複前進。</li>
+<li>沒付款的訂單，廚房永遠看不到。</li>
+<li>每筆訂單的總額 = 各品項單價 × 數量的加總，整數元計算，不會有小數誤差。</li>
+<li>收銀機應有現金 = 開店時金額 + 所有已收款總額。</li>
+<li>同一筆送單重送幾次，都只算一筆。</li>
+</ul>
+<p>「成本與內部欄位絕不出現在客人或廚房看得到的資料裡」不屬於 Lean 能證明的範圍（它關係到網路回應的內容），會用自動測試檢查每一個對外的回應。</p>
+
+<h2>即時同步怎麼保證不重複、不遺失</h2>
+<div class="card">
+<p style="margin-top:0">用 Cloudflare 的 <b>Durable Objects</b>（一個常駐在雲端、所有人共用的「訂單中心」）加上 <b>WebSocket</b>（瀏覽器與伺服器之間一直開著的即時連線）。</p>
+<ul>
+<li><b>不重複</b>：客人的手機每次送單都帶一組「這次送單的編號」。網路不穩重送、客人連按兩下，中心看到同一個編號只收一次。櫃檯按「確認收款」、廚房按「完成」也一樣，同一步驟按第二次不會再動。</li>
+<li><b>不遺失</b>：中心先把變動寫進它自己的資料庫，寫好了才回覆「成功」；手機沒收到回覆就重送，靠上面的編號不會變兩筆。</li>
+<li><b>斷線重連</b>：每次變動都有遞增的版本號。手機重新連上時告訴中心「我看到第幾版」，中心補上之後的所有變動。</li>
+</ul>
+</div>
+
+<h2>前端 Next.js 放上 Cloudflare 的兩種方式</h2>
+<table>
+<tr><th style="width:30%">方式</th><th>說明</th></tr>
+<tr><td><b>靜態輸出</b>（建議）</td><td>Next.js 只產生畫面檔案，資料全部即時從訂單中心來。最少依賴、Cloudflare 原生支援，不需要伺服器端繪製畫面。</td></tr>
+<tr><td>vinext 或 OpenNext</td><td>讓 Next.js 的伺服器功能跑在 Workers 上。Cloudflare 文件說 vinext「仍在 beta」；這個專案用不到伺服器端功能。</td></tr>
+</table>
+
+<h2>Cloudflare 免費方案夠不夠</h2>
+<p>免費方案：每天 10 萬次請求、每次請求 10 毫秒 CPU、Durable Objects 每天 10 萬次請求與 10 萬筆寫入。一場園遊會幾百到一兩千張訂單綽綽有餘；10 毫秒 CPU 對 C、D 不是問題，對 A 是未知數。路線定了之後，我會在部署前用接近當天的量實測。</p>
+
+<p class="src">查證來源（12-04 讀過）：
+<a href="https://github.com/AeneasVerif/aeneas">Aeneas README</a> ·
+<a href="https://leanprover-community.github.io/archive/stream/270676-lean4/topic/wasm.20build.html">Lean 社群：WASM 編譯討論</a> ·
+<a href="https://developers.cloudflare.com/workers/platform/limits/">Workers 上限</a> ·
+<a href="https://developers.cloudflare.com/durable-objects/platform/pricing/">Durable Objects 方案</a> ·
+<a href="https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/">Next.js on Workers</a>。
+未查證：Antigravity 實際寫 Lean 證明的能力（要等第一份證明出來才知道）。</p>
+
+</main>
+</body>
+</html>
