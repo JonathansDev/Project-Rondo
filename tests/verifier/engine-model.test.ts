@@ -10,6 +10,7 @@ import {
   createMenuItem,
   createOrder,
   generateAdminReport,
+  generateReportCsv,
   getCounterOrders,
   getCustomerOrders,
   getKitchenOrders,
@@ -40,6 +41,8 @@ interface Harness {
   /** The last action that changed state, kept so it can be resent. */
   last: { readonly run: (state: DomainState, ctx: MutationContext) => MutationOutcome<unknown>; readonly actionId: string } | null;
   readonly log: string[];
+  /** The state just before the last step, to check the engine left it alone. */
+  prev: DomainState | null;
 }
 
 function ctx(h: Harness, actor: MutationContext["actor"] = "counter"): MutationContext {
@@ -79,7 +82,7 @@ function newHarness(): Harness {
     itemIds.push(out.result.item.id);
     model.addItem(out.result.item.id, fixture.price, fixture.kitchen, fixture.sizes);
   });
-  return { state, model, now: T0, seq: 0, itemIds, last: null, log: [] };
+  return { state, model, now: T0, seq: 0, itemIds, last: null, log: [], prev: null };
 }
 
 function menuIdFor(h: Harness, slot: number): string {
@@ -140,6 +143,7 @@ function compare(h: Harness, label: string, predicted: Prediction, outcome: Muta
 
 function apply(h: Harness, action: Action): void {
   h.log.push(JSON.stringify(action));
+  h.prev = h.state;
   const actionId = `act-${(h.seq += 1)}`;
   const run = (fn: (state: DomainState, c: MutationContext) => MutationOutcome<unknown>, predicted: Prediction, label: string): MutationOutcome<unknown> => {
     const out = fn(h.state, ctx(h));
@@ -367,6 +371,105 @@ function checkScreens(h: Harness): void {
   }
 }
 
+
+function deepFreeze(value: unknown): void {
+  if (value === null || typeof value !== "object" || Object.isFrozen(value)) {
+    return;
+  }
+  Object.freeze(value);
+  for (const nested of Object.values(value)) {
+    deepFreeze(nested);
+  }
+}
+
+/** Splits one CSV line, honouring quoted cells. */
+function csvCells(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        quoted = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ",") {
+      cells.push(cell);
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  cells.push(cell);
+  return cells;
+}
+
+const STATUS_LABEL_OF: Record<string, string> = {
+  waiting_payment: "待付款",
+  making: "製作中",
+  waiting_counter: "待櫃檯確認",
+  ready_pickup: "待取餐",
+  completed: "已結束",
+  voided: "已作廢",
+};
+
+function checkCsv(h: Harness): void {
+  const csv = generateReportCsv(h.state);
+  assert.ok(csv.startsWith("\uFEFF"), "the CSV starts with a UTF-8 BOM so Excel reads Chinese");
+  const lines = csv.slice(1).split("\r\n");
+  const blank = lines.indexOf("");
+  const rows = lines.slice(1, blank).map(csvCells);
+  const orders = h.model.orderList();
+  assert.equal(rows.length, orders.length, "one CSV row per order (Rule 19)");
+
+  const expected = h.model.report();
+  let paidSum = 0;
+  const byCode = new Map<string, number>();
+  for (const row of rows) {
+    const [paymentCode, pickupCode, , , total, status] = row;
+    const label = status ?? "";
+    assert.ok(Object.values(STATUS_LABEL_OF).includes(label), `status label ${label}`);
+    if (label !== "待付款" && label !== "已作廢") {
+      paidSum += Number(total);
+    }
+    if (pickupCode !== undefined && pickupCode !== "") {
+      byCode.set(pickupCode, (byCode.get(pickupCode) ?? 0) + 1);
+    }
+    assert.ok(paymentCode === "" || /^'?\d{3}$/.test(paymentCode ?? ""), `payment code cell ${String(paymentCode)}`);
+  }
+  assert.equal(paidSum, expected.paidTotal, "paid rows add up to the paid total; unpaid and voided rows count nothing");
+  for (const [code, count] of byCode) {
+    assert.equal(count, 1, `pickup code ${code} appears on one row only`);
+  }
+  for (const mo of orders) {
+    const want = STATUS_LABEL_OF[mo.status]!;
+    const matching = rows.filter(
+      (r) => r[4] === String(mo.total) && r[5] === want && (mo.pickupCode === null ? r[1] === "" : r[1] === mo.pickupCode),
+    );
+    assert.ok(matching.length >= 1, `order ${mo.id} (${want}, $${mo.total}) has its row`);
+  }
+
+  const summary = new Map(lines.slice(blank + 2).filter((l) => l !== "").map((l) => csvCells(l) as [string, string]));
+  assert.equal(summary.get("開店金額"), String(h.model.openingCash));
+  assert.equal(summary.get("已收款總額"), String(expected.paidTotal));
+  assert.equal(summary.get("應有現金"), String(expected.expectedCash));
+  assert.equal(summary.get("實點現金"), h.model.actualCash === null ? "未填" : String(h.model.actualCash));
+  // The spec quotes any cell that starts with "-" against formula injection, so a shortfall reads '-40.
+  assert.equal(
+    summary.get("現金差額"),
+    expected.cashDifference === null ? "未填" : expected.cashDifference < 0 ? `'${expected.cashDifference}` : String(expected.cashDifference),
+  );
+  assert.equal(summary.get("未付款訂單數"), String(expected.unpaidOrderCount));
+  assert.equal(summary.get("已作廢訂單數"), String(expected.voidedOrderCount));
+}
+
 describe("verifier: engine against the reference model (Rules 1 to 12, 18)", () => {
   it("agrees with the model on every answer and every screen over random action sequences", () => {
     checkProperty(
@@ -382,17 +485,36 @@ describe("verifier: engine against the reference model (Rules 1 to 12, 18)", () 
     );
   });
 
-  it("agrees with the model on long fair-day sequences", () => {
+  it("never changes the state it is handed, so a resent action can answer from the old state", () => {
     checkProperty(
-      actionsArb(400),
+      actionsArb(60),
+      (actions) => {
+        const h = newHarness();
+        for (const action of actions) {
+          // Frozen in strict mode: any write into the old state throws here.
+          deepFreeze(h.state);
+          const before = JSON.stringify(h.state);
+          apply(h, action);
+          if (h.prev !== null) {
+            assert.equal(JSON.stringify(h.prev), before, `the state before ${JSON.stringify(action)} was changed`);
+          }
+        }
+      },
+      120,
+    );
+  });
+
+  it("writes a CSV whose rows and summary agree with the report (Rules 18, 19)", () => {
+    checkProperty(
+      actionsArb(80),
       (actions) => {
         const h = newHarness();
         for (const action of actions) {
           apply(h, action);
         }
-        checkScreens(h);
+        checkCsv(h);
       },
-      25,
+      150,
     );
   });
 });

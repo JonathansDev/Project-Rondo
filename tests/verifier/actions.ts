@@ -6,7 +6,7 @@ import type { MKitchen } from "./reference-model.ts";
 export const VERIFIER_SEED = Number.parseInt(process.env["RONDO_VERIFIER_SEED"] ?? "20261215", 10);
 
 export function checkProperty<T>(arb: fc.Arbitrary<T>, predicate: (value: T) => void, numRuns: number): void {
-  fc.assert(fc.property(arb, predicate), { seed: VERIFIER_SEED, numRuns });
+  fc.assert(fc.property(arb, predicate), { seed: VERIFIER_SEED, numRuns, includeErrorInReport: true });
 }
 
 export async function checkAsyncProperty<T>(
@@ -14,7 +14,7 @@ export async function checkAsyncProperty<T>(
   predicate: (value: T) => Promise<void>,
   numRuns: number,
 ): Promise<void> {
-  await fc.assert(fc.asyncProperty(arb, predicate), { seed: VERIFIER_SEED, numRuns });
+  await fc.assert(fc.asyncProperty(arb, predicate), { seed: VERIFIER_SEED, numRuns, includeErrorInReport: true });
 }
 
 /**
