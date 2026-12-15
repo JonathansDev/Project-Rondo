@@ -29,7 +29,7 @@ Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills
 - Write only inside this folder. `~/Vega`, `~/.claude` and `~/Devs` are read-only references.
 - No personal names, email addresses, the school's full name or other personal details in code, commits, tags or deployed pages: the deployed pages are public, and the repository's history was public until 12-09.
 - Any outside code, package, font or other download is discussed with Jonathan first, then downloaded into `Vega/.tmp/` and checked there (the package, its dependencies and install scripts) before it enters the project.
-- The repository has no CI since 12-09 (his call): builds and tests run on this Mac only after he says yes.
+- CI runs only while the repository is public; builds and tests on this Mac run only after he says yes.
 
 ## Decisions in effect
 
@@ -47,6 +47,8 @@ Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills
 - Agents sent for this project are Sonnet, or Haiku where he names it (his call, 12-04).
 - Screens name kitchen A "Meat" and kitchen B "Soda", the English word alone, through `kitchenName` in `web/src/lib/format.ts`; the API keeps A and B, and both kitchens share one passcode (his calls, 12-05; spec rules 11 and 15).
 - Amounts read "$120"; light and dark follow the device with no switch (his calls, 12-05; spec rule 6 and 〈細節〉).
+- CI (`.github/workflows/ci.yml`) runs only while the repository is public, on GitHub's free minutes: every job is skipped while it is private, and no workflow that could run while it is private is ever added, because private minutes go to other projects. The repository was made public on 12-15 only for CI, and he switches it back to private himself (his calls, 12-15).
+- Post-fair code work is split between a builder task, which changes code and merges, and an independent verifier task, which writes the tests and owns CI; failures the verifier finds go back to a builder to fix (his call, 12-15).
 - He checks the screens himself and does not review each commit message before a push to this repository (his calls, 12-05).
 - Layout: every box sits 16 points (`--c-margin`) from the screen edge and text outside a box, empty-state lines included, lines up at 34 points (`--c-inset-text`); only the home page buttons (24) and the top bar (20) keep the design sample's values (his call, 12-05).
 - The admin page can permanently delete all orders, cash amounts and the audit log after the admin password is given again, keeping menu, costs and passcodes (his call, 12-05; spec rule 17a).
