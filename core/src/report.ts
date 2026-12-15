@@ -63,8 +63,23 @@ export function sanitizeCsvCell(raw: string): string {
   return safe;
 }
 
-function formatCsvRow(cells: readonly string[]): string {
-  return cells.map((cell) => sanitizeCsvCell(cell)).join(",");
+/**
+ * A CSV cell: text, which may hold what someone typed and so gets the
+ * formula guard, or a whole number the system calculated itself, which is
+ * written as a plain number so Excel can add it up (a shortfall reads -40,
+ * not '-40). A number cannot carry a formula.
+ */
+type CsvCell = string | number;
+
+function formatCsvCell(cell: CsvCell): string {
+  if (typeof cell === "number" && Number.isSafeInteger(cell)) {
+    return String(cell);
+  }
+  return sanitizeCsvCell(String(cell));
+}
+
+function formatCsvRow(cells: readonly CsvCell[]): string {
+  return cells.map((cell) => formatCsvCell(cell)).join(",");
 }
 
 export function generateAdminReport(state: DomainState): AdminReport {
@@ -188,7 +203,7 @@ export function generateReportCsv(state: DomainState): string {
         order.pickupCode ?? "",
         itemsText,
         order.note,
-        String(order.total),
+        order.total,
         ORDER_STATUS_LABELS[order.status],
         formatTaipeiTimestamp(order.createdAt),
         order.paidAt === null ? "" : formatTaipeiTimestamp(order.paidAt),
@@ -198,23 +213,23 @@ export function generateReportCsv(state: DomainState): string {
 
   rows.push("");
   rows.push(formatCsvRow(["摘要項目", "數值"]));
-  rows.push(formatCsvRow(["開店金額", String(report.openingCash)]));
-  rows.push(formatCsvRow(["已收款總額", String(report.paidTotal)]));
-  rows.push(formatCsvRow(["應有現金", String(report.expectedCash)]));
+  rows.push(formatCsvRow(["開店金額", report.openingCash]));
+  rows.push(formatCsvRow(["已收款總額", report.paidTotal]));
+  rows.push(formatCsvRow(["應有現金", report.expectedCash]));
   rows.push(
     formatCsvRow([
       "實點現金",
-      report.actualCash === null ? "未填" : String(report.actualCash),
+      report.actualCash === null ? "未填" : report.actualCash,
     ]),
   );
   rows.push(
     formatCsvRow([
       "現金差額",
-      report.cashDifference === null ? "未填" : String(report.cashDifference),
+      report.cashDifference === null ? "未填" : report.cashDifference,
     ]),
   );
-  rows.push(formatCsvRow(["未付款訂單數", String(report.unpaidOrderCount)]));
-  rows.push(formatCsvRow(["已作廢訂單數", String(report.voidedOrderCount)]));
+  rows.push(formatCsvRow(["未付款訂單數", report.unpaidOrderCount]));
+  rows.push(formatCsvRow(["已作廢訂單數", report.voidedOrderCount]));
 
   return `${CSV_BOM}${rows.join("\r\n")}\r\n`;
 }

@@ -1608,6 +1608,15 @@ describe("financial report math and CSV formula-injection safety (Rules 17, 18, 
     assert.equal(csv.includes("開店金額,0"), true);
     assert.equal(csv.includes("已收款總額,45"), true);
     assert.equal(csv.includes("應有現金,45"), true);
+
+    // A shortfall the system calculates is a plain number Excel can add up,
+    // while typed text keeps its quote.
+    const short = unwrap(setActualCash(state, { actionId: "csv-actual", amount: 5 }, { now: utcMs + 120_000, actor: "admin" })).state;
+    const shortCsv = generateReportCsv(short);
+    assert.equal(shortCsv.includes("現金差額,-40\r\n"), true);
+    assert.equal(shortCsv.includes("'-40"), false);
+    assert.equal(shortCsv.includes("實點現金,5\r\n"), true);
+    assert.equal(shortCsv.includes("'=HYPERLINK"), true);
   });
 });
 
