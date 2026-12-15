@@ -135,7 +135,7 @@ describe("verifier: concurrent requests through the API", () => {
     assert.equal(mine.body.orders.length, 2, "the device should see the warm-up order and one more");
   });
 
-  it("40 new devices from one address at once get exactly 30 orders", async () => {
+  it("40 new devices from one address at once get exactly 30 orders, and the address can order again a minute later", async () => {
     const { env, itemId } = await apiHarness();
     const results = await Promise.all(
       Array.from({ length: 40 }, (_, i) => order(env.createClient(), itemId, `burst-${i}`, "198.51.100.9")),
@@ -144,9 +144,18 @@ describe("verifier: concurrent requests through the API", () => {
     const limited = results.filter((r) => r.body.error?.code === API_ERROR_CODES.ORDER_RATE_LIMITED).length;
     assert.equal(ok, 30);
     assert.equal(limited, 10);
+
+    // The limit must also let go: still closed 1 ms before the minute is up, open on the minute.
+    env.advanceBy(59_999);
+    const early = await order(env.createClient(), itemId, "ip-early", "198.51.100.9");
+    assert.equal(early.body.error?.code, API_ERROR_CODES.ORDER_RATE_LIMITED, "still limited at 59,999 ms");
+    assert.equal(early.headers.get("retry-after"), "1", "the refusal says to wait one more second");
+    env.advanceBy(1);
+    const again = await order(env.createClient(), itemId, "ip-again", "198.51.100.9");
+    assert.equal(again.status, 201, "the same address can order again once the minute is up");
   });
 
-  it("70 new devices from 70 addresses at once get exactly 60 orders (the site-wide cap)", async () => {
+  it("70 new devices from 70 addresses at once get exactly 60 orders (the site-wide cap), and ordering opens again a minute later", async () => {
     const { env, itemId } = await apiHarness();
     const results = await Promise.all(
       Array.from({ length: 70 }, (_, i) => order(env.createClient(), itemId, `site-${i}`, `192.0.2.${i + 1}`)),
@@ -156,6 +165,14 @@ describe("verifier: concurrent requests through the API", () => {
     assert.equal(results.filter((r) => r.body.error?.code === API_ERROR_CODES.ORDER_RATE_LIMITED).length, 10);
     const codes = new Set(results.filter((r) => r.status < 300).map((r) => r.body.order.paymentCode));
     assert.equal(codes.size, 60, "every accepted order holds its own payment code");
+
+    // The site-wide cap must also let go once the minute is up.
+    env.advanceBy(59_999);
+    const early = await order(env.createClient(), itemId, "site-early", "192.0.2.200");
+    assert.equal(early.body.error?.code, API_ERROR_CODES.ORDER_RATE_LIMITED, "still limited at 59,999 ms");
+    env.advanceBy(1);
+    const again = await order(env.createClient(), itemId, "site-again", "192.0.2.201");
+    assert.equal(again.status, 201, "a new order goes through once the minute is up");
   });
 
   it("one phone sending six different orders at once gets exactly three (Rule 8)", async () => {

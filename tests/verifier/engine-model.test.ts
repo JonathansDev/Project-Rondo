@@ -29,7 +29,7 @@ import {
   type MutationOutcome,
 } from "../../core/src/index.ts";
 import { ReferenceModel, type LineRequest, type MOrder, type Prediction } from "./reference-model.ts";
-import { MENU_FIXTURE, actionsArb, checkProperty, type Action, type LineSpec } from "./actions.ts";
+import { MENU_FIXTURE, actionsArb, checkProperty, menuChange, sizeGroups, type Action, type LineSpec } from "./actions.ts";
 
 const T0 = Date.UTC(2026, 11, 5, 1, 0, 0);
 
@@ -223,14 +223,12 @@ function apply(h: Harness, action: Action): void {
     }
     case "menu": {
       const id = menuIdFor(h, action.slot);
-      const change = {
-        ...(action.price !== null ? { price: action.price } : {}),
-        ...(action.kitchen !== null ? { kitchen: action.kitchen } : {}),
-        ...(action.paused !== null ? { paused: action.paused } : {}),
-      };
+      const change = menuChange(action);
+      const { sizes, ...rest } = change;
+      const input = { ...rest, ...(sizes !== undefined ? { optionGroups: sizeGroups(sizes) as never } : {}) };
       const snapshot = { ...h.model.items.get(id)! };
       const predicted = h.model.updateItem(id, change);
-      const out = run((s, c) => updateMenuItem(s, { actionId, itemId: id, ...change }, c), predicted, "menu");
+      const out = run((s, c) => updateMenuItem(s, { actionId, itemId: id, ...input }, c), predicted, "menu");
       if (!out.ok) {
         Object.assign(h.model.items.get(id)!, snapshot);
       }
@@ -244,6 +242,9 @@ function apply(h: Harness, action: Action): void {
       return;
     case "wait":
       h.now += action.ms;
+      return;
+    case "restart":
+      // The engine keeps no hidden state between calls; the HTTP suite restarts the real hub.
       return;
     case "retry": {
       // Rule 2: the same action arriving again changes nothing and answers as before.
@@ -462,11 +463,18 @@ function checkCsv(h: Harness): void {
   assert.equal(summary.get("已收款總額"), String(expected.paidTotal));
   assert.equal(summary.get("應有現金"), String(expected.expectedCash));
   assert.equal(summary.get("實點現金"), h.model.actualCash === null ? "未填" : String(h.model.actualCash));
-  // The spec quotes any cell that starts with "-" against formula injection, so a shortfall reads '-40.
-  assert.equal(
-    summary.get("現金差額"),
-    expected.cashDifference === null ? "未填" : expected.cashDifference < 0 ? `'${expected.cashDifference}` : String(expected.cashDifference),
-  );
+  // A number the system works out itself is written as a plain number under the rule the builder is
+  // moving to; main still puts a quote before a shortfall ('-40). The strict check is the todo test in
+  // csv-input.test.ts, so this one accepts both until that fix lands.
+  const difference = summary.get("現金差額");
+  if (expected.cashDifference === null) {
+    assert.equal(difference, "未填");
+  } else {
+    assert.ok(
+      difference === String(expected.cashDifference) || difference === `'${expected.cashDifference}`,
+      `cash difference cell ${String(difference)} should read ${expected.cashDifference}`,
+    );
+  }
   assert.equal(summary.get("未付款訂單數"), String(expected.unpaidOrderCount));
   assert.equal(summary.get("已作廢訂單數"), String(expected.voidedOrderCount));
 }

@@ -28,6 +28,38 @@ export const MENU_FIXTURE = [
   { name: "檸檬冰", price: 30, kitchen: "B" as MKitchen, sizes: null },
 ] as const;
 
+/** The option group of the sized item, with its first `keep` sizes. */
+export function sizeGroups(deltas: readonly number[]): unknown[] {
+  return [
+    {
+      id: "size",
+      title: "份量",
+      selectionType: "single",
+      required: true,
+      choices: deltas.map((delta, i) => ({ id: `s${i}`, label: `份量${i}`, priceDelta: delta })),
+    },
+  ];
+}
+
+/** What a "menu" action sends: only the fields it changes. Sizes apply to the sized item only. */
+export function menuChange(action: Extract<Action, { kind: "menu" }>): {
+  price?: number;
+  kitchen?: MKitchen;
+  paused?: boolean;
+  name?: string;
+  sizes?: readonly number[];
+} {
+  const fixture = MENU_FIXTURE[action.slot];
+  const sized = fixture?.sizes ?? null;
+  return {
+    ...(action.price !== null ? { price: action.price } : {}),
+    ...(action.kitchen !== null ? { kitchen: action.kitchen } : {}),
+    ...(action.paused !== null ? { paused: action.paused } : {}),
+    ...(action.name !== null ? { name: action.name } : {}),
+    ...(action.sizes !== null && sized !== null ? { sizes: sized.slice(0, action.sizes) } : {}),
+  };
+}
+
 export const MENU_SLOTS = MENU_FIXTURE.length + 1;
 
 export interface LineSpec {
@@ -54,10 +86,15 @@ export type Action =
       readonly price: number | null;
       readonly kitchen: MKitchen | null;
       readonly paused: boolean | null;
+      /** A new name for the item, or null to keep it. */
+      readonly name: string | null;
+      /** For the sized item only: how many of its sizes to keep (1 drops the second), or null to leave them. */
+      readonly sizes: number | null;
     }
   | { readonly kind: "opening"; readonly amount: number }
   | { readonly kind: "actual"; readonly amount: number | null }
   | { readonly kind: "wait"; readonly ms: number }
+  | { readonly kind: "restart" }
   | { readonly kind: "retry" }
   | { readonly kind: "reuse" };
 
@@ -108,6 +145,14 @@ export const actionArb: fc.Arbitrary<Action> = fc.oneof(
       price: fc.option(fc.oneof(fc.integer({ min: 0, max: 120 }), fc.constantFrom(-1, 2.5)), { nil: null }),
       kitchen: fc.option(kitchenArb, { nil: null }),
       paused: fc.option(fc.boolean(), { nil: null }),
+      name: fc.oneof(
+        { weight: 3, arbitrary: fc.constant<string | null>(null) },
+        { weight: 1, arbitrary: fc.constantFrom<string | null>("改名的品項", "  有空白的名字  ", "=SUM(A1)", '雙引號"與,逗號') },
+      ),
+      sizes: fc.oneof(
+        { weight: 2, arbitrary: fc.constant<number | null>(null) },
+        { weight: 1, arbitrary: fc.constantFrom<number | null>(1, 2) },
+      ),
     }),
   },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant("opening" as const), amount: fc.oneof(fc.integer({ min: 0, max: 50_000 }), fc.constant(-3)) }) },
@@ -125,6 +170,8 @@ export const actionArb: fc.Arbitrary<Action> = fc.oneof(
       ms: fc.constantFrom(0, 1, 999, 20_000, 59_999, 60_000, 15 * 60_000, 15 * 60_000 + 1),
     }),
   },
+  // The order hub is put to sleep and woken (a Durable Object restart); only the database survives.
+  { weight: 2, arbitrary: fc.constant({ kind: "restart" as const }) },
   { weight: 2, arbitrary: fc.constant({ kind: "retry" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "reuse" as const }) },
 );

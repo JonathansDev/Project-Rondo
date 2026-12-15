@@ -28,7 +28,7 @@ export interface MItem {
   kitchen: MKitchen;
   paused: boolean;
   /** Price deltas of a required single-choice group, when the item has one. */
-  readonly sizeDeltas: readonly number[] | null;
+  sizeDeltas: readonly number[] | null;
   readonly order: number;
 }
 
@@ -453,7 +453,10 @@ export class ReferenceModel {
     return count;
   }
 
-  updateItem(id: string, change: { price?: number; kitchen?: MKitchen; paused?: boolean }): Prediction {
+  updateItem(
+    id: string,
+    change: { price?: number; kitchen?: MKitchen; paused?: boolean; name?: string; sizes?: readonly number[] },
+  ): Prediction {
     const item = this.items.get(id);
     if (item === undefined) {
       return refuse("ITEM_NOT_FOUND");
@@ -469,6 +472,10 @@ export class ReferenceModel {
     }
     if (change.paused !== undefined) {
       item.paused = change.paused;
+    }
+    // A new name changes nothing the model predicts: orders keep the name they were placed with.
+    if (change.sizes !== undefined) {
+      item.sizeDeltas = change.sizes;
     }
     return OK;
   }

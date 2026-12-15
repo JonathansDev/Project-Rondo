@@ -15,7 +15,8 @@ import {
 } from "../../core/src/index.ts";
 import { assertNoLeakedFields, completeFirstSetup, createTestEnv, loginStaff, type TestClient, type TestEnv } from "../helpers/harness.ts";
 import { ReferenceModel, type LineRequest, type MKitchen, type Prediction } from "./reference-model.ts";
-import { MENU_FIXTURE, actionsArb, checkAsyncProperty, type Action, type LineSpec } from "./actions.ts";
+import { MENU_FIXTURE, actionsArb, checkAsyncProperty, menuChange, sizeGroups, type Action, type LineSpec } from "./actions.ts";
+import { restartHub } from "./http-kit.ts";
 
 interface Http {
   readonly env: TestEnv;
@@ -219,14 +220,12 @@ async function apply(h: Http, action: Action): Promise<void> {
     }
     case "menu": {
       const id = menuIdFor(h, action.slot);
-      const change = {
-        ...(action.price !== null ? { price: action.price } : {}),
-        ...(action.kitchen !== null ? { kitchen: action.kitchen } : {}),
-        ...(action.paused !== null ? { paused: action.paused } : {}),
-      };
+      const change = menuChange(action);
+      const { sizes, ...rest } = change;
+      const body = { actionId, ...rest, ...(sizes !== undefined ? { optionGroups: sizeGroups(sizes) } : {}) };
       const snapshot = { ...h.model.items.get(id)! };
       const predicted = h.model.updateItem(id, change);
-      const answer = await send(h, h.counter, "PUT", `${API_ROUTES.counterMenu}/${encodeURIComponent(id)}`, { actionId, ...change }, predicted, "menu");
+      const answer = await send(h, h.counter, "PUT", `${API_ROUTES.counterMenu}/${encodeURIComponent(id)}`, body, predicted, "menu");
       if (answer.status >= 300) {
         Object.assign(h.model.items.get(id)!, snapshot);
       }
@@ -241,6 +240,14 @@ async function apply(h: Http, action: Action): Promise<void> {
     case "wait":
       h.env.advanceBy(action.ms);
       return;
+    case "restart": {
+      // Only what reached SQLite survives. The version, every code counter, the per-address window,
+      // sessions, device cookies and resent requests must all carry on as if nothing happened.
+      const version = h.env.hub.getVersion();
+      restartHub(h.env);
+      assert.equal(h.env.hub.getVersion(), version, `the version survives a restart\n${h.log.join("\n")}`);
+      return;
+    }
     case "retry": {
       // Rule 2 over the wire: the same request again answers as before and changes nothing.
       if (h.last === null) {
