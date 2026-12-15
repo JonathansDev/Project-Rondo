@@ -1,21 +1,12 @@
 import {
   API_ERROR_CODES,
-  API_ROUTES,
   MAX_ORDERS_PER_IP_PER_WINDOW,
   NEW_ORDER_WINDOW_MS,
   ORDER_RATE_LIMITED_MESSAGE,
-  STAFF_ROLES,
-  UNPAID_SINK_MS,
   WS_CHANNELS,
   clearRecords,
-  completeOrder,
-  confirmOrder,
-  createDirectOrder,
   createInitialState,
-  createMenuItem,
-  createOrder,
   generateAdminReport,
-  generateReportCsv,
   getAdminMenu,
   getCounterMenu,
   getCounterOrders,
@@ -23,74 +14,23 @@ import {
   getKitchenOrders,
   getMenuCategories,
   getPublicBoardView,
-  getPublicMenu,
-  getVoidableOrders,
-  kitchenComplete,
-  payOrder,
-  searchCounterOrders,
-  setActualCash,
-  setCategoriesEnabled,
-  setOpeningCash,
-  toAdminMenuItem,
-  toAdminOrder,
-  toCounterMenuItem,
-  toCounterOrder,
-  toCustomerOrder,
-  undoOrder,
-  updateMenuItem,
-  updateMenuItemCost,
-  voidOverdueOrders,
-  type AdminEventsResponse,
-  type AdminMenuMutationResponse,
-  type AdminMenuResponse,
-  type AdminReportResponse,
   type AuditActionType,
   type AuditActor,
   type AuditEvent,
-  type BoardResponse,
-  type ClearRecordsResponse,
-  type CounterMenuMutationResponse,
-  type CounterMenuResponse,
-  type CounterOrderMutationResponse,
-  type CounterOrdersResponse,
-  type CounterOverdueCountResponse,
-  type CounterSearchResponse,
-  type CreateDirectOrderResponse,
-  type CreateOrderItemInput,
-  type CreateOrderResponse,
-  type DomainError,
   type DomainState,
   type IdempotencyRecord,
   type InternalMenuItem,
   type InternalOrder,
-  type Kitchen,
-  type KitchenCompleteResponse,
-  type KitchenOrdersResponse,
-  type LoginResponse,
-  type LogoutResponse,
-  type MenuOptionGroup,
   type MutationContext,
   type MutationOutcome,
-  type MutationSuccess,
-  type MyOrdersResponse,
-  type PublicMenuResponse,
-  type SessionResponse,
-  type SetActualCashResponse,
-  type SetCategoriesEnabledResponse,
-  type SetOpeningCashResponse,
-  type SetupResponse,
   type StaffRole,
-  type UpdatePasscodeResponse,
-  type VoidOverdueOrdersResponse,
   type WsChannel,
   type WsServerMessage,
   type WsSnapshotPayload,
 } from "../../core/src/index.ts";
-import { Auth, type IssuedSession, type SecretChange, type Session } from "./auth.ts";
+import { Auth, type SecretChange, type Session } from "./auth.ts";
 import { endOfBusinessDay, type Clock } from "./clock.ts";
 import {
-  clearCookie,
-  hashNetworkKey,
   issueDeviceId,
   readCookie,
   readDeviceId,
@@ -100,11 +40,8 @@ import {
   errorResponse,
   hasSameOrigin,
   isMutating,
-  jsonResponse,
   notFoundResponse,
-  readJsonObject,
 } from "./http.ts";
-import { CLIENT_IP_HEADER, networkKey } from "./ip-limit.ts";
 import { applySchema } from "./schema.ts";
 import {
   MemorySocketRegistry,
@@ -115,14 +52,28 @@ import {
   type SocketRegistry,
 } from "./sockets.ts";
 import { Db, type SqlStorageLike } from "./storage.ts";
+import { DEVICE_COOKIE, SESSION_COOKIE } from "./cookies.ts";
+import { handleAdminRoutes } from "./routes/admin.ts";
+import { handleAuthRoutes } from "./routes/auth.ts";
+import { handleCounterRoutes } from "./routes/counter.ts";
+import type { DomainMutationResult, RequestContext, RouteHost } from "./routes/host.ts";
+import { handleKitchenRoutes } from "./routes/kitchen.ts";
+import { isWsChannel, kitchenForRole, parseNonNegativeIntParam } from "./routes/params.ts";
+import { handleCustomerRoutes } from "./routes/customer.ts";
 
-export const DEVICE_COOKIE = "__Host-rondo_device";
-export const SESSION_COOKIE = "__Host-rondo_session";
+export { DEVICE_COOKIE, SESSION_COOKIE };
 export const WS_CLOSE_SESSION_INVALIDATED = 4001;
 
 const DEVICE_COOKIE_MAX_AGE_SECONDS = 86_400;
-const DEFAULT_AUDIT_LIMIT = 500;
-const MAX_AUDIT_LIMIT = 2000;
+
+/** Route groups in the order the hub tries them; the first non-null answer wins. */
+const ROUTE_GROUPS: readonly ((host: RouteHost, ctx: RequestContext) => Promise<Response | null>)[] = [
+  handleCustomerRoutes,
+  handleAuthRoutes,
+  handleCounterRoutes,
+  handleKitchenRoutes,
+  handleAdminRoutes,
+];
 
 export interface RondoSecrets {
   readonly passcodeKey: string;
@@ -168,111 +119,6 @@ interface EventRow {
   summary: string;
 }
 
-function isStaffRole(value: unknown): value is StaffRole {
-  return typeof value === "string" && (STAFF_ROLES as readonly string[]).includes(value);
-}
-
-function isWsChannel(value: unknown): value is WsChannel {
-  return typeof value === "string" && (WS_CHANNELS as readonly string[]).includes(value);
-}
-
-function isKitchen(value: unknown): value is Kitchen {
-  return value === "A" || value === "B";
-}
-
-function kitchenForRole(role: StaffRole): Kitchen | null {
-  if (role === "kitchen_a") {
-    return "A";
-  }
-  if (role === "kitchen_b") {
-    return "B";
-  }
-  return null;
-}
-
-function decodePathParam(segment: string): string | null {
-  try {
-    const decoded = decodeURIComponent(segment);
-    return decoded.length > 0 ? decoded : null;
-  } catch {
-    return null;
-  }
-}
-
-function parseNonNegativeIntParam(raw: string | null): number | null {
-  if (raw === null || !/^\d+$/.test(raw)) {
-    return null;
-  }
-  const value = Number.parseInt(raw, 10);
-  return Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-
-function parseOrderIdAction(pathname: string): { orderId: string; action: string } | null {
-  const prefix = "/api/counter/orders/";
-  if (!pathname.startsWith(prefix)) {
-    return null;
-  }
-  const rest = pathname.slice(prefix.length).split("/");
-  if (rest.length !== 2) {
-    return null;
-  }
-  const [rawId, action] = rest;
-  if (rawId === undefined || action === undefined) {
-    return null;
-  }
-  const orderId = decodePathParam(rawId);
-  if (orderId === null) {
-    return null;
-  }
-  return { orderId, action };
-}
-
-function parseKitchenCompleteOrderId(pathname: string): string | null {
-  const prefix = "/api/kitchen/orders/";
-  const suffix = "/complete";
-  if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) {
-    return null;
-  }
-  const middle = pathname.slice(prefix.length, pathname.length - suffix.length);
-  if (middle.includes("/")) {
-    return null;
-  }
-  return decodePathParam(middle);
-}
-
-function parseCounterMenuItemId(pathname: string): string | null {
-  const prefix = "/api/counter/menu/";
-  if (!pathname.startsWith(prefix)) {
-    return null;
-  }
-  const middle = pathname.slice(prefix.length);
-  if (middle.includes("/")) {
-    return null;
-  }
-  return decodePathParam(middle);
-}
-
-function parseAdminMenuCostItemId(pathname: string): string | null {
-  const prefix = "/api/admin/menu/";
-  const suffix = "/cost";
-  if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) {
-    return null;
-  }
-  const middle = pathname.slice(prefix.length, pathname.length - suffix.length);
-  if (middle.includes("/")) {
-    return null;
-  }
-  return decodePathParam(middle);
-}
-
-function attachSessionCookie(headers: Headers, issued: IssuedSession): void {
-  headers.append("set-cookie", serializeCookie(SESSION_COOKIE, issued.token, "Strict", issued.maxAgeSeconds));
-}
-
-function clearSessionCookie(headers: Headers): void {
-  headers.append("set-cookie", clearCookie(SESSION_COOKIE, "Strict"));
-}
-
 /**
  * Core Durable Object engine: persists every change to SQLite before replying,
  * delegates all business rules to `core/`, enforces auth and role filtering,
@@ -286,6 +132,7 @@ export class RondoHub {
   private readonly auth: Auth;
   private state: DomainState;
   private version: number;
+  private readonly routeHost: RouteHost;
 
   constructor(options: RondoHubOptions) {
     this.db = new Db(options.storage);
@@ -304,6 +151,42 @@ export class RondoHub {
     const loaded = this.loadStateFromDb();
     this.state = loaded.state;
     this.version = loaded.version;
+    this.routeHost = this.createRouteHost();
+  }
+
+  /** Lends the route modules what they need without making it public. */
+  private createRouteHost(): RouteHost {
+    // The getters below need the hub itself, not the object literal.
+    const hub = this;
+    return {
+      get state() {
+        return hub.state;
+      },
+      get version() {
+        return hub.version;
+      },
+      auth: hub.auth,
+      deviceKey: hub.secrets.deviceKey,
+      now: () => hub.now(),
+      ensureDevice: (cookieHeader, headers) => hub.ensureDevice(cookieHeader, headers),
+      requireStaff: (session, allowedRoles, headers) => hub.requireStaff(session, allowedRoles, headers),
+      runDomainMutation: (actionId, actor, mutate, notifyChannels, customerDeviceFilter) =>
+        hub.runDomainMutation(actionId, actor, mutate, notifyChannels, customerDeviceFilter),
+      lookupIdempotency: (actionId, now) => hub.lookupIdempotency(actionId, now),
+      networkOrderRetryAfter: (networkHash, now) => hub.networkOrderRetryAfter(networkHash, now),
+      recordNetworkOrder: (networkHash, at) => {
+        hub.db.run("INSERT INTO network_orders (network_hash, at) VALUES (?, ?)", networkHash, at);
+      },
+      orderRateLimitedResponse: (retryAfterSeconds, headers) => hub.orderRateLimitedResponse(retryAfterSeconds, headers),
+      authFailureResponse: (reason, retryAfterSeconds, headers) =>
+        hub.authFailureResponse(reason, retryAfterSeconds, headers),
+      secretChangeErrorResponse: (result, headers) => hub.secretChangeErrorResponse(result, headers),
+      recordAuthAudit: (actor, action, targetId, details) => hub.recordAuthAudit(actor, action, targetId, details),
+      readAuditEvents: (limit) => hub.readAuditEvents(limit),
+      clearAllRecords: () => hub.clearAllRecords(),
+      closeSocketsForRoles: (roles) => hub.closeSocketsForRoles(roles),
+      closeSocketsForSession: (tokenHash) => hub.closeSocketsForSession(tokenHash),
+    };
   }
 
   getVersion(): number {
@@ -329,840 +212,21 @@ export class RondoHub {
 
     const headers = new Headers();
     const cookieHeader = request.headers.get("cookie");
-    const session = await this.auth.authenticate(readCookie(cookieHeader, SESSION_COOKIE));
-
-    // Public and customer endpoints
-    if (method === "GET" && pathname === API_ROUTES.menu) {
-      await this.ensureDevice(cookieHeader, headers);
-      const items = getPublicMenu(this.state);
-      const body: PublicMenuResponse = {
-        version: this.version,
-        categoriesEnabled: this.state.settings.categoriesEnabled,
-        categories: getMenuCategories(items),
-        items,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "GET" && pathname === API_ROUTES.myOrders) {
-      const deviceId = await this.ensureDevice(cookieHeader, headers);
-      const body: MyOrdersResponse = {
-        version: this.version,
-        orders: getCustomerOrders(this.state, deviceId),
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.orders) {
-      const deviceId = await this.ensureDevice(cookieHeader, headers);
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const actionId = payload["actionId"];
-      const items = payload["items"] as readonly CreateOrderItemInput[];
-      const note = payload["note"] as string | undefined;
-
-      const network = networkKey(request.headers.get(CLIENT_IP_HEADER));
-      const networkHash = network === null ? null : await hashNetworkKey(this.secrets.deviceKey, network);
-      if (networkHash !== null && this.lookupIdempotency(actionId, this.now()) === null) {
-        const retryAfterSeconds = this.networkOrderRetryAfter(networkHash, this.now());
-        if (retryAfterSeconds !== null) {
-          return this.orderRateLimitedResponse(retryAfterSeconds, headers);
-        }
-      }
-
-      const res = this.runDomainMutation(
-        actionId,
-        "customer",
-        (state, ctx) =>
-          createOrder(
-            state,
-            {
-              actionId: actionId as string,
-              deviceId,
-              items,
-              note,
-            },
-            ctx,
-          ),
-        ["counter", "admin", "customer"],
-        deviceId,
-      );
-      if (!res.ok) {
-        const retryAfterSeconds = res.error.details?.["retryAfterSeconds"];
-        if (res.error.code === API_ERROR_CODES.ORDER_RATE_LIMITED && typeof retryAfterSeconds === "number") {
-          return this.orderRateLimitedResponse(retryAfterSeconds, headers);
-        }
-        return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-      }
-      if (networkHash !== null && !res.outcome.deduplicated) {
-        this.db.run("INSERT INTO network_orders (network_hash, at) VALUES (?, ?)", networkHash, this.now());
-      }
-      const body: CreateOrderResponse = {
-        version: res.version,
-        order: toCustomerOrder(res.outcome.result.order),
-        deduplicated: res.outcome.deduplicated,
-      };
-      return jsonResponse(body, 201, headers);
-    }
-
-    if (method === "GET" && pathname === API_ROUTES.ws) {
-      return errorResponse(API_ERROR_CODES.INVALID_INPUT, "此端點需要 WebSocket 連線", undefined, headers);
-    }
-
-    if (method === "GET" && pathname === API_ROUTES.board) {
-      const board = getPublicBoardView(this.state);
-      const body: BoardResponse = {
-        version: this.version,
-        preparing: board.preparing,
-        ready: board.ready,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    // Auth and setup endpoints
-    if (method === "GET" && pathname === API_ROUTES.session) {
-      await this.ensureDevice(cookieHeader, headers);
-      const body: SessionResponse = {
-        setupCompleted: this.auth.isSetupComplete(),
-        role: session?.role ?? null,
-        needsSetup: session?.needsSetup ?? false,
-        expiresAt: session?.expiresAt ?? null,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.login) {
-      const deviceId = await this.ensureDevice(cookieHeader, headers);
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const role = payload["role"];
-      const passcode = payload["passcode"];
-      if (!isStaffRole(role) || typeof passcode !== "string") {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請輸入有效的身分與通行碼", undefined, headers);
-      }
-      const result = await this.auth.login(deviceId, role, passcode);
-      if (!result.ok) {
-        this.recordAuthAudit(role, "login_failed", null, { reason: result.reason });
-        return this.authFailureResponse(result.reason, result.reason === "locked" || result.reason === "rate_limited" ? result.retryAfterSeconds : undefined, headers);
-      }
-      this.recordAuthAudit(role, "login_success", null, { needsSetup: result.issued.session.needsSetup });
-      attachSessionCookie(headers, result.issued);
-      const body: LoginResponse = {
-        role: result.issued.session.role,
-        needsSetup: result.issued.session.needsSetup,
-        expiresAt: result.issued.session.expiresAt,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.logout) {
-      if (session !== null) {
-        this.auth.logout(session);
-        this.closeSocketsForSession(session.tokenHash);
-        this.recordAuthAudit(session.role, "logout", null, {});
-      }
-      clearSessionCookie(headers);
-      const body: LogoutResponse = { ok: true };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.setup) {
-      const deviceId = await this.ensureDevice(cookieHeader, headers);
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const result = await this.auth.setup(deviceId, session, payload["initialCounterPasscode"], {
-        counterPasscode: payload["counterPasscode"],
-        kitchenPasscode: payload["kitchenPasscode"],
-        adminPassword: payload["adminPassword"],
-      });
-      if (!result.ok) {
-        this.recordAuthAudit("counter", "login_failed", null, { scope: "first_setup", reason: result.reason });
-        return this.secretChangeErrorResponse(result, headers);
-      }
-      this.closeSocketsForRoles(result.closedRoles);
-      this.recordAuthAudit("counter", "first_setup", null, {});
-      if (result.issued !== null) {
-        attachSessionCookie(headers, result.issued);
-      }
-      const body: SetupResponse = {
-        ok: true,
-        role: "counter",
-        expiresAt: result.issued?.session.expiresAt ?? endOfBusinessDay(this.now()),
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.counterPasscode) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const result = await this.auth.changeStaffPasscode(session!, "counter", payload["passcode"]);
-      if (!result.ok) {
-        return this.secretChangeErrorResponse(result, headers);
-      }
-      this.closeSocketsForRoles(result.closedRoles);
-      this.recordAuthAudit("counter", "update_counter_passcode", null, {});
-      if (result.issued !== null) {
-        attachSessionCookie(headers, result.issued);
-      }
-      const body: UpdatePasscodeResponse = { ok: true };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.kitchenPasscode) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const result = await this.auth.changeStaffPasscode(session!, "kitchen", payload["passcode"]);
-      if (!result.ok) {
-        return this.secretChangeErrorResponse(result, headers);
-      }
-      this.closeSocketsForRoles(result.closedRoles);
-      this.recordAuthAudit("counter", "update_kitchen_passcode", null, {});
-      const body: UpdatePasscodeResponse = { ok: true };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.adminAuth) {
-      const denied = this.requireStaff(session, ["admin"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const deviceId = await this.ensureDevice(cookieHeader, headers);
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const result = await this.auth.changeAdminPassword(
-        deviceId,
-        session!,
-        payload["currentPassword"],
-        payload["newPassword"],
-      );
-      if (!result.ok) {
-        return this.secretChangeErrorResponse(result, headers);
-      }
-      this.closeSocketsForRoles(result.closedRoles);
-      this.recordAuthAudit("admin", "update_admin_password", null, {});
-      if (result.issued !== null) {
-        attachSessionCookie(headers, result.issued);
-      }
-      const body: UpdatePasscodeResponse = { ok: true };
-      return jsonResponse(body, 200, headers);
-    }
-
-    // Counter endpoints
-    if (method === "GET" && pathname === API_ROUTES.counterOrders) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const body: CounterOrdersResponse = {
-        version: this.version,
-        ...getCounterOrders(this.state, this.now()),
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "GET" && pathname === API_ROUTES.counterOverdueCount) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const body: CounterOverdueCountResponse = {
-        version: this.version,
-        count: getVoidableOrders(this.state, this.now()).length,
-        thresholdMs: UNPAID_SINK_MS,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.counterVoidOverdue) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const actionId = payload["actionId"];
-      const res = this.runDomainMutation(
-        actionId,
-        "counter",
-        (state, ctx) => voidOverdueOrders(state, { actionId: actionId as string }, ctx),
-        ["counter", "customer", "admin"],
-      );
-      if (!res.ok) {
-        return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-      }
-      const body: VoidOverdueOrdersResponse = {
-        version: res.version,
-        voidedCount: res.outcome.result.voidedCount,
-        deduplicated: res.outcome.deduplicated,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "GET" && pathname === API_ROUTES.counterSearch) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const query = url.searchParams.get("q") ?? "";
-      const body: CounterSearchResponse = {
-        version: this.version,
-        ...searchCounterOrders(this.state, query, this.now()),
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.counterDirectOrder) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const actionId = payload["actionId"];
-      const items = payload["items"] as readonly CreateOrderItemInput[];
-      const note = payload["note"] as string | undefined;
-
-      const res = this.runDomainMutation(
-        actionId,
-        "counter",
-        (state, ctx) =>
-          createDirectOrder(
-            state,
-            {
-              actionId: actionId as string,
-              items,
-              note,
-            },
-            ctx,
-          ),
-        ["board", "customer", "counter", "kitchen", "admin"],
-      );
-      if (!res.ok) {
-        return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-      }
-      const body: CreateDirectOrderResponse = {
-        version: res.version,
-        order: toCounterOrder(res.outcome.result.order, this.now()),
-        deduplicated: res.outcome.deduplicated,
-      };
-      return jsonResponse(body, 201, headers);
-    }
-
-    if (method === "POST") {
-      const counterAction = parseOrderIdAction(pathname);
-      if (counterAction !== null) {
-        const denied = this.requireStaff(session, ["counter"], headers);
-        if (denied !== null) {
-          return denied;
-        }
-        const payload = await readJsonObject(request);
-        if (payload === null) {
-          return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-        }
-        const actionId = payload["actionId"];
-        if (counterAction.action === "pay") {
-          const res = this.runDomainMutation(
-            actionId,
-            "counter",
-            (state, ctx) => payOrder(state, { actionId: actionId as string, orderId: counterAction.orderId }, ctx),
-            ["board", "customer", "counter", "kitchen", "admin"],
-          );
-          if (!res.ok) {
-            return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-          }
-          const body: CounterOrderMutationResponse = {
-            version: res.version,
-            order: toCounterOrder(res.outcome.result.order, this.now()),
-            deduplicated: res.outcome.deduplicated,
-          };
-          return jsonResponse(body, 200, headers);
-        }
-        if (counterAction.action === "confirm") {
-          const res = this.runDomainMutation(
-            actionId,
-            "counter",
-            (state, ctx) => confirmOrder(state, { actionId: actionId as string, orderId: counterAction.orderId }, ctx),
-            ["board", "customer", "counter", "admin"],
-          );
-          if (!res.ok) {
-            return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-          }
-          const body: CounterOrderMutationResponse = {
-            version: res.version,
-            order: toCounterOrder(res.outcome.result.order, this.now()),
-            deduplicated: res.outcome.deduplicated,
-          };
-          return jsonResponse(body, 200, headers);
-        }
-        if (counterAction.action === "complete") {
-          const res = this.runDomainMutation(
-            actionId,
-            "counter",
-            (state, ctx) => completeOrder(state, { actionId: actionId as string, orderId: counterAction.orderId }, ctx),
-            ["board", "customer", "counter", "admin"],
-          );
-          if (!res.ok) {
-            return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-          }
-          const body: CounterOrderMutationResponse = {
-            version: res.version,
-            order: toCounterOrder(res.outcome.result.order, this.now()),
-            deduplicated: res.outcome.deduplicated,
-          };
-          return jsonResponse(body, 200, headers);
-        }
-        if (counterAction.action === "undo") {
-          const rawKitchen = payload["targetKitchen"];
-          if (rawKitchen !== undefined && !isKitchen(rawKitchen)) {
-            return errorResponse(API_ERROR_CODES.INVALID_KITCHEN, "廚房代號必須為 A 或 B", undefined, headers);
-          }
-          const res = this.runDomainMutation(
-            actionId,
-            "counter",
-            (state, ctx) =>
-              undoOrder(
-                state,
-                {
-                  actionId: actionId as string,
-                  orderId: counterAction.orderId,
-                  targetKitchen: rawKitchen,
-                },
-                ctx,
-              ),
-            ["board", "customer", "counter", "kitchen", "admin"],
-          );
-          if (!res.ok) {
-            return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-          }
-          const body: CounterOrderMutationResponse = {
-            version: res.version,
-            order: toCounterOrder(res.outcome.result.order, this.now()),
-            deduplicated: res.outcome.deduplicated,
-          };
-          return jsonResponse(body, 200, headers);
-        }
+    const context: RequestContext = {
+      request,
+      url,
+      pathname,
+      method,
+      headers,
+      cookieHeader,
+      session: await this.auth.authenticate(readCookie(cookieHeader, SESSION_COOKIE)),
+    };
+    for (const handle of ROUTE_GROUPS) {
+      const response = await handle(this.routeHost, context);
+      if (response !== null) {
+        return response;
       }
     }
-
-    if (method === "GET" && pathname === API_ROUTES.counterMenu) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const items = getCounterMenu(this.state);
-      const body: CounterMenuResponse = {
-        version: this.version,
-        categoriesEnabled: this.state.settings.categoriesEnabled,
-        categories: getMenuCategories(items),
-        items,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.counterMenu) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const actionId = payload["actionId"];
-      const res = this.runDomainMutation(
-        actionId,
-        "counter",
-        (state, ctx) =>
-          createMenuItem(
-            state,
-            {
-              actionId: actionId as string,
-              name: payload["name"] as string,
-              price: payload["price"] as number,
-              kitchen: payload["kitchen"] as Kitchen,
-              paused: payload["paused"] as boolean | undefined,
-              category: payload["category"] as string | null | undefined,
-              optionGroups: payload["optionGroups"] as readonly MenuOptionGroup[] | undefined,
-            },
-            ctx,
-          ),
-        ["counter", "admin"],
-      );
-      if (!res.ok) {
-        return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-      }
-      const body: CounterMenuMutationResponse = {
-        version: res.version,
-        item: toCounterMenuItem(res.outcome.result.item),
-        deduplicated: res.outcome.deduplicated,
-      };
-      return jsonResponse(body, 201, headers);
-    }
-
-    if (method === "PUT" && pathname === API_ROUTES.counterCategories) {
-      const denied = this.requireStaff(session, ["counter"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const actionId = payload["actionId"];
-      const res = this.runDomainMutation(
-        actionId,
-        "counter",
-        (state, ctx) =>
-          setCategoriesEnabled(
-            state,
-            {
-              actionId: actionId as string,
-              categoriesEnabled: payload["categoriesEnabled"] as boolean,
-              itemCategories: payload["itemCategories"] as Readonly<Record<string, string>> | undefined,
-            },
-            ctx,
-          ),
-        ["counter", "admin"],
-      );
-      if (!res.ok) {
-        return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-      }
-      const items = getCounterMenu(this.state);
-      const body: SetCategoriesEnabledResponse = {
-        version: res.version,
-        categoriesEnabled: res.outcome.result.settings.categoriesEnabled,
-        categories: getMenuCategories(items),
-        items,
-        deduplicated: res.outcome.deduplicated,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "PUT") {
-      const menuItemId = parseCounterMenuItemId(pathname);
-      if (menuItemId !== null) {
-        const denied = this.requireStaff(session, ["counter"], headers);
-        if (denied !== null) {
-          return denied;
-        }
-        const payload = await readJsonObject(request);
-        if (payload === null) {
-          return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-        }
-        const actionId = payload["actionId"];
-        const res = this.runDomainMutation(
-          actionId,
-          "counter",
-          (state, ctx) =>
-            updateMenuItem(
-              state,
-              {
-                actionId: actionId as string,
-                itemId: menuItemId,
-                name: payload["name"] as string | undefined,
-                price: payload["price"] as number | undefined,
-                kitchen: payload["kitchen"] as Kitchen | undefined,
-                paused: payload["paused"] as boolean | undefined,
-                category: payload["category"] as string | null | undefined,
-                optionGroups: payload["optionGroups"] as readonly MenuOptionGroup[] | undefined,
-              },
-              ctx,
-            ),
-          ["counter", "admin"],
-        );
-        if (!res.ok) {
-          return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-        }
-        const body: CounterMenuMutationResponse = {
-          version: res.version,
-          item: toCounterMenuItem(res.outcome.result.item),
-          deduplicated: res.outcome.deduplicated,
-        };
-        return jsonResponse(body, 200, headers);
-      }
-    }
-
-    // Kitchen endpoints
-    if (method === "GET" && pathname === API_ROUTES.kitchenOrders) {
-      const denied = this.requireStaff(session, ["kitchen_a", "kitchen_b"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const kitchen = kitchenForRole(session!.role)!;
-      const body: KitchenOrdersResponse = {
-        version: this.version,
-        kitchen,
-        orders: getKitchenOrders(this.state, kitchen),
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST") {
-      const orderId = parseKitchenCompleteOrderId(pathname);
-      if (orderId !== null) {
-        const denied = this.requireStaff(session, ["kitchen_a", "kitchen_b"], headers);
-        if (denied !== null) {
-          return denied;
-        }
-        const kitchen = kitchenForRole(session!.role)!;
-        const payload = await readJsonObject(request);
-        if (payload === null) {
-          return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-        }
-        const actionId = payload["actionId"];
-        const res = this.runDomainMutation(
-          actionId,
-          session!.role,
-          (state, ctx) =>
-            kitchenComplete(
-              state,
-              {
-                actionId: actionId as string,
-                orderId,
-                kitchen,
-              },
-              ctx,
-            ),
-          ["board", "customer", "counter", "kitchen", "admin"],
-        );
-        if (!res.ok) {
-          return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-        }
-        const body: KitchenCompleteResponse = {
-          version: res.version,
-          orderId: res.outcome.result.order.id,
-          pickupCode: res.outcome.result.order.pickupCode ?? "",
-          completedByKitchen: res.outcome.result.completedByKitchen,
-          movedToWaitingCounter: res.outcome.result.movedToWaitingCounter,
-          deduplicated: res.outcome.deduplicated,
-        };
-        return jsonResponse(body, 200, headers);
-      }
-    }
-
-    // Admin endpoints
-    if (method === "GET" && pathname === API_ROUTES.adminMenu) {
-      const denied = this.requireStaff(session, ["admin"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const items = getAdminMenu(this.state);
-      const body: AdminMenuResponse = {
-        version: this.version,
-        categoriesEnabled: this.state.settings.categoriesEnabled,
-        categories: getMenuCategories(items),
-        items,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "PUT") {
-      const costItemId = parseAdminMenuCostItemId(pathname);
-      if (costItemId !== null) {
-        const denied = this.requireStaff(session, ["admin"], headers);
-        if (denied !== null) {
-          return denied;
-        }
-        const payload = await readJsonObject(request);
-        if (payload === null) {
-          return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-        }
-        const actionId = payload["actionId"];
-        const res = this.runDomainMutation(
-          actionId,
-          "admin",
-          (state, ctx) =>
-            updateMenuItemCost(
-              state,
-              {
-                actionId: actionId as string,
-                itemId: costItemId,
-                cost: payload["cost"] as number | null,
-              },
-              ctx,
-            ),
-          ["admin"],
-        );
-        if (!res.ok) {
-          return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-        }
-        const body: AdminMenuMutationResponse = {
-          version: res.version,
-          item: toAdminMenuItem(res.outcome.result.item),
-          deduplicated: res.outcome.deduplicated,
-        };
-        return jsonResponse(body, 200, headers);
-      }
-    }
-
-    if (method === "PUT" && pathname === API_ROUTES.adminOpeningCash) {
-      const denied = this.requireStaff(session, ["admin"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const actionId = payload["actionId"];
-      const res = this.runDomainMutation(
-        actionId,
-        "admin",
-        (state, ctx) =>
-          setOpeningCash(
-            state,
-            {
-              actionId: actionId as string,
-              amount: payload["amount"] as number,
-            },
-            ctx,
-          ),
-        ["admin"],
-      );
-      if (!res.ok) {
-        return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-      }
-      const body: SetOpeningCashResponse = {
-        version: res.version,
-        openingCash: res.outcome.result.cash.openingCash,
-        deduplicated: res.outcome.deduplicated,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "PUT" && pathname === API_ROUTES.adminActualCash) {
-      const denied = this.requireStaff(session, ["admin"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const actionId = payload["actionId"];
-      const res = this.runDomainMutation(
-        actionId,
-        "admin",
-        (state, ctx) =>
-          setActualCash(
-            state,
-            {
-              actionId: actionId as string,
-              amount: payload["amount"] as number | null,
-            },
-            ctx,
-          ),
-        ["admin"],
-      );
-      if (!res.ok) {
-        return errorResponse(res.error.code, res.error.message, res.error.details, headers);
-      }
-      const body: SetActualCashResponse = {
-        version: res.version,
-        actualCash: res.outcome.result.cash.actualCash,
-        deduplicated: res.outcome.deduplicated,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "GET" && pathname === API_ROUTES.adminReport) {
-      const denied = this.requireStaff(session, ["admin"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const orders = Object.values(this.state.orders)
-        .sort((a, b) => (a.createdAt !== b.createdAt ? a.createdAt - b.createdAt : a.id.localeCompare(b.id)))
-        .map(toAdminOrder);
-      const body: AdminReportResponse = {
-        version: this.version,
-        report: generateAdminReport(this.state),
-        orders,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "GET" && pathname === API_ROUTES.adminReportCsv) {
-      const denied = this.requireStaff(session, ["admin"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const csv = generateReportCsv(this.state);
-      const csvHeaders = new Headers(headers);
-      csvHeaders.set("content-type", "text/csv; charset=utf-8");
-      csvHeaders.set("content-disposition", 'attachment; filename="rondo-report.csv"');
-      csvHeaders.set("cache-control", "no-store");
-      csvHeaders.set("x-content-type-options", "nosniff");
-      return new Response(csv, { status: 200, headers: csvHeaders });
-    }
-
-    if (method === "GET" && pathname === API_ROUTES.adminEvents) {
-      const denied = this.requireStaff(session, ["admin"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const rawLimit = parseNonNegativeIntParam(url.searchParams.get("limit"));
-      const limit =
-        rawLimit !== null && rawLimit > 0 ? Math.min(rawLimit, MAX_AUDIT_LIMIT) : DEFAULT_AUDIT_LIMIT;
-      const events = this.readAuditEvents(limit);
-      const body: AdminEventsResponse = {
-        version: this.version,
-        events,
-      };
-      return jsonResponse(body, 200, headers);
-    }
-
-    if (method === "POST" && pathname === API_ROUTES.adminClearRecords) {
-      const denied = this.requireStaff(session, ["admin"], headers);
-      if (denied !== null) {
-        return denied;
-      }
-      const deviceId = await this.ensureDevice(cookieHeader, headers);
-      const payload = await readJsonObject(request);
-      if (payload === null) {
-        return errorResponse(API_ERROR_CODES.INVALID_INPUT, "請求格式不正確", undefined, headers);
-      }
-      const confirmed = await this.auth.confirmAdminPassword(deviceId, session!, payload["password"]);
-      if (!confirmed.ok) {
-        if (confirmed.reason === "forbidden") {
-          return errorResponse(API_ERROR_CODES.FORBIDDEN, "沒有權限執行此操作", undefined, headers);
-        }
-        this.recordAuthAudit("admin", "login_failed", null, { scope: "clear_records", reason: confirmed.reason });
-        return this.authFailureResponse(
-          confirmed.reason,
-          confirmed.reason === "locked" || confirmed.reason === "rate_limited" ? confirmed.retryAfterSeconds : undefined,
-          headers,
-        );
-      }
-      const deletedOrders = this.clearAllRecords();
-      this.recordAuthAudit("admin", "clear_records", null, { deletedOrders });
-      const body: ClearRecordsResponse = { version: this.version, deletedOrders };
-      return jsonResponse(body, 200, headers);
-    }
-
     return notFoundResponse(headers);
   }
 
@@ -1436,7 +500,7 @@ export class RondoHub {
     mutate: (state: DomainState, ctx: MutationContext) => MutationOutcome<TResult>,
     notifyChannels: readonly WsChannel[],
     customerDeviceFilter?: string,
-  ): { ok: true; outcome: MutationSuccess<TResult>; version: number } | { ok: false; error: DomainError } {
+  ): DomainMutationResult<TResult> {
     const now = this.now();
     const existingIdempotency = this.lookupIdempotency(actionId, now);
     const outcome = mutate(this.state, {
