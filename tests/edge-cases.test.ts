@@ -243,11 +243,26 @@ describe("HTTP API edge cases: split lines, options, and mid-checkout menu edits
     assert.equal(kaOrders.body.orders[0]?.items[0]?.name, "香酥雞排");
     assert.equal(kaOrders.body.orders[0]?.items[0]?.selectedOptions[0]?.choices[0]?.label, "起司");
 
-    // Paying order2 (unpaid before switch) routes it to Kitchen B despite being paused now, keeping its price snapshot (100).
-    const pay2 = await counter.json<CounterOrderMutationResponse>(
+    // Paying order2 while its item is paused is refused, and Kitchen B never sees it.
+    const pay2Paused = await counter.json<{ error: { code: string } }>(
       "POST",
       `/api/counter/orders/${order2.body.order.id}/pay`,
       { actionId: "edge-mid-pay-2" },
+    );
+    assert.equal(pay2Paused.status, 409);
+    assert.equal(pay2Paused.body.error.code, API_ERROR_CODES.ITEM_PAUSED);
+    const kbBefore = await kitchenB.json<KitchenOrdersResponse>("GET", API_ROUTES.kitchenOrders);
+    assert.equal(kbBefore.body.orders.length, 0);
+
+    // Back on sale: paying order2 routes it to Kitchen B, keeping its price snapshot (100).
+    await counter.json("PUT", `/api/counter/menu/${itemId}`, {
+      actionId: "edge-mid-unpause",
+      paused: false,
+    });
+    const pay2 = await counter.json<CounterOrderMutationResponse>(
+      "POST",
+      `/api/counter/orders/${order2.body.order.id}/pay`,
+      { actionId: "edge-mid-pay-2b" },
     );
     assert.equal(pay2.status, 200);
     assert.equal(pay2.body.order.total, 100);

@@ -86,32 +86,34 @@ theorem payOrder_advances_one_step (state nextState : DomainState) (orderId : St
   · cases hstep
   · rename_i hne
     have hwait : o.status = .waiting_payment := eq_of_not_ne hne
-    cases hroute : routeItems state.menu o.items with
-    | error e => rw [hroute] at hstep; cases hstep
-    | ok routed =>
-      rw [hroute] at hstep
-      cases routed with
-      | mk routedItems flags =>
-        cases flags with
-        | mk hasA hasB =>
-          dsimp only at hstep
-          injection hstep with hpair
-          injection hpair with hst _
-          subst hst
-          have hoid : o.id = orderId := (findOrder_mem hfind).2
-          refine ⟨{ o with
-            status := .making
-            pickupCode := some (toString state.counters.nextPickupCode)
-            paidAt := some now
-            items := routedItems
-            kitchenStatus :=
-              { kitchenA := { required := hasA, done := false, doneAt := none }
-                kitchenB := { required := hasB, done := false, doneAt := none } } },
-            ?_, hwait, rfl, ?_⟩
-          · rw [← hoid]
-            exact findOrder_upsertOrder_self state.orders _
-          · rw [hwait]
-            rfl
+    split at hstep
+    · cases hstep
+    · cases hroute : routeItems state.menu o.items with
+      | error e => rw [hroute] at hstep; cases hstep
+      | ok routed =>
+        rw [hroute] at hstep
+        cases routed with
+        | mk routedItems flags =>
+          cases flags with
+          | mk hasA hasB =>
+            dsimp only at hstep
+            injection hstep with hpair
+            injection hpair with hst _
+            subst hst
+            have hoid : o.id = orderId := (findOrder_mem hfind).2
+            refine ⟨{ o with
+              status := .making
+              pickupCode := some (toString state.counters.nextPickupCode)
+              paidAt := some now
+              items := routedItems
+              kitchenStatus :=
+                { kitchenA := { required := hasA, done := false, doneAt := none }
+                  kitchenB := { required := hasB, done := false, doneAt := none } } },
+              ?_, hwait, rfl, ?_⟩
+            · rw [← hoid]
+              exact findOrder_upsertOrder_self state.orders _
+            · rw [hwait]
+              rfl
 
 theorem kitchenComplete_stays_making_or_advances_one_step
     (state nextState : DomainState) (orderId : String) (k : Kitchen)
@@ -576,24 +578,26 @@ theorem execPayOrder_preserves_orderTotalValid
     dsimp only at h
     split at h
     · cases h
-    · cases hroute : routeItems state.menu order.items with
-      | error e => rw [hroute] at h; cases h
-      | ok routed =>
-        rw [hroute] at h
-        cases routed with
-        | mk routedItems flags =>
-          cases flags with
-          | mk hasA hasB =>
-            dsimp only at h
-            injection h with hpair
-            injection hpair with hst _
-            subst hst
-            have hmem : order ∈ state.orders := (findOrder_mem hfind).1
-            have hord : order.total = itemsTotal order.items := hvalid order hmem
-            have hrt : itemsTotal routedItems = itemsTotal order.items :=
-              routeItems_preserves_itemsTotal state.menu order.items routedItems hasA hasB hroute
-            have hnew : order.total = itemsTotal routedItems := by rw [hord, hrt]
-            exact allOrdersTotalValid_upsert hvalid hnew
+    · split at h
+      · cases h
+      · cases hroute : routeItems state.menu order.items with
+        | error e => rw [hroute] at h; cases h
+        | ok routed =>
+          rw [hroute] at h
+          cases routed with
+          | mk routedItems flags =>
+            cases flags with
+            | mk hasA hasB =>
+              dsimp only at h
+              injection h with hpair
+              injection hpair with hst _
+              subst hst
+              have hmem : order ∈ state.orders := (findOrder_mem hfind).1
+              have hord : order.total = itemsTotal order.items := hvalid order hmem
+              have hrt : itemsTotal routedItems = itemsTotal order.items :=
+                routeItems_preserves_itemsTotal state.menu order.items routedItems hasA hasB hroute
+              have hnew : order.total = itemsTotal routedItems := by rw [hord, hrt]
+              exact allOrdersTotalValid_upsert hvalid hnew
 
 theorem execKitchenComplete_preserves_orderTotalValid
     {state nextState : DomainState} {orderId : String} {k : Kitchen}

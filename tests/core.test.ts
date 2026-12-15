@@ -1159,12 +1159,30 @@ describe("payment code wrap-around, pickup code sequence, and kitchen snapshot a
     assert.equal(getKitchenOrders(state, "A").length, 1);
     assert.equal(getKitchenOrders(state, "B").length, 0);
 
-    // Paying ord2 routes ord2 to kitchen B (even though paused now).
+    // Paying ord2 while its item is paused is refused, and no kitchen gets it.
+    const refused = payOrder(
+      state,
+      { actionId: "ks-pay-2", orderId: ord2.result.order.id },
+      { now: t0 + 5000, actor: "counter" },
+    );
+    assert.equal(refused.ok, false);
+    if (!refused.ok) assert.equal(refused.error.code, API_ERROR_CODES.ITEM_PAUSED);
+    assert.equal(getKitchenOrders(state, "A").length, 1);
+    assert.equal(getKitchenOrders(state, "B").length, 0);
+
+    // Once the item is back on sale, paying ord2 routes it to kitchen B.
+    state = unwrap(
+      updateMenuItem(
+        state,
+        { actionId: "ks-unpause", itemId: chickenId, paused: false },
+        { now: t0 + 6000, actor: "counter" },
+      ),
+    ).state;
     state = unwrap(
       payOrder(
         state,
-        { actionId: "ks-pay-2", orderId: ord2.result.order.id },
-        { now: t0 + 5000, actor: "counter" },
+        { actionId: "ks-pay-2b", orderId: ord2.result.order.id },
+        { now: t0 + 7000, actor: "counter" },
       ),
     ).state;
     assert.equal(getKitchenOrders(state, "A").length, 1);
