@@ -117,7 +117,6 @@ describe("verifier: typed text in the CSV (Rule 19)", () => {
 
   it(
     "writes numbers the system works out as plain numbers, a shortfall included",
-    { todo: "builder's CSV fix: main still writes a shortfall as '-40; the fix PR in progress turns this green" },
     async () => {
       const t = await newTeam();
       const soda = await addItem(t.counter, "m-1", { name: "汽水", price: 40, kitchen: "B" });

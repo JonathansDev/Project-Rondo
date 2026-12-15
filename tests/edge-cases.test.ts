@@ -243,11 +243,26 @@ describe("HTTP API edge cases: split lines, options, and mid-checkout menu edits
     assert.equal(kaOrders.body.orders[0]?.items[0]?.name, "香酥雞排");
     assert.equal(kaOrders.body.orders[0]?.items[0]?.selectedOptions[0]?.choices[0]?.label, "起司");
 
-    // Paying order2 (unpaid before switch) routes it to Kitchen B despite being paused now, keeping its price snapshot (100).
-    const pay2 = await counter.json<CounterOrderMutationResponse>(
+    // Paying order2 while its item is paused is refused, and Kitchen B never sees it.
+    const pay2Paused = await counter.json<{ error: { code: string } }>(
       "POST",
       `/api/counter/orders/${order2.body.order.id}/pay`,
       { actionId: "edge-mid-pay-2" },
+    );
+    assert.equal(pay2Paused.status, 409);
+    assert.equal(pay2Paused.body.error.code, API_ERROR_CODES.ITEM_PAUSED);
+    const kbBefore = await kitchenB.json<KitchenOrdersResponse>("GET", API_ROUTES.kitchenOrders);
+    assert.equal(kbBefore.body.orders.length, 0);
+
+    // Back on sale: paying order2 routes it to Kitchen B, keeping its price snapshot (100).
+    await counter.json("PUT", `/api/counter/menu/${itemId}`, {
+      actionId: "edge-mid-unpause",
+      paused: false,
+    });
+    const pay2 = await counter.json<CounterOrderMutationResponse>(
+      "POST",
+      `/api/counter/orders/${order2.body.order.id}/pay`,
+      { actionId: "edge-mid-pay-2b" },
     );
     assert.equal(pay2.status, 200);
     assert.equal(pay2.body.order.total, 100);
@@ -691,8 +706,8 @@ describe("HTTP API edge cases: counter direct walk-in orders, undo matrix, and s
     const boardAfterUndoComp = await counter.json<BoardResponse>("GET", API_ROUTES.board);
     assert.equal(boardAfterUndoComp.body.ready.includes("1005"), true);
 
-    // Counter search boundary inputs: empty, non-digits, 2 digits, 5 digits, nonexistent 3 & 4 digits.
-    for (const q of ["", "abc", "12", "12345"]) {
+    // Counter search boundary inputs: empty, non-digits, 2 digits, 10 digits, nonexistent 3, 4 and 5 digits.
+    for (const q of ["", "abc", "12", "1234567890"]) {
       const res = await counter.json<CounterSearchResponse>(
         "GET",
         `${API_ROUTES.counterSearch}?q=${encodeURIComponent(q)}`,
@@ -717,5 +732,14 @@ describe("HTTP API edge cases: counter direct walk-in orders, undo matrix, and s
     assert.equal(missingPickupCode.status, 200);
     assert.equal(missingPickupCode.body.kind, "pickup_code");
     assert.equal(missingPickupCode.body.matches.length, 0);
+
+    // Pickup codes pass 9999 after 9,000 paid orders, so 5 digits is a pickup code too.
+    const missingLongPickupCode = await counter.json<CounterSearchResponse>(
+      "GET",
+      `${API_ROUTES.counterSearch}?q=12345`,
+    );
+    assert.equal(missingLongPickupCode.status, 200);
+    assert.equal(missingLongPickupCode.body.kind, "pickup_code");
+    assert.equal(missingLongPickupCode.body.matches.length, 0);
   });
 });

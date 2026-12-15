@@ -36,6 +36,8 @@ export interface MLine {
   readonly menuId: string;
   readonly qty: number;
   readonly unitPrice: number;
+  /** The size picked when the order was placed, or null for an item without sizes. */
+  readonly choice: number | null;
   kitchen: MKitchen | null;
 }
 
@@ -161,7 +163,7 @@ export class ReferenceModel {
     for (const line of lines) {
       const item = this.items.get(line.menuId)!;
       const unit = this.unitPriceFor(item, line.choice)!;
-      built.push({ menuId: item.id, qty: line.qty, unitPrice: unit, kitchen: null });
+      built.push({ menuId: item.id, qty: line.qty, unitPrice: unit, choice: line.choice, kitchen: null });
       total += unit * line.qty;
     }
     return { lines: built, total };
@@ -292,6 +294,20 @@ export class ReferenceModel {
     }
     if (order.status !== "waiting_payment") {
       return refuse("INVALID_STATE_TRANSITION");
+    }
+    // Decided 12-15: an unpaid order the menu no longer offers is refused at payment.
+    // A paused item is looked for first, across every line, then a size that was deleted.
+    if (order.lines.some((line) => this.items.get(line.menuId)?.paused === true)) {
+      return refuse("ITEM_PAUSED");
+    }
+    for (const line of order.lines) {
+      const item = this.items.get(line.menuId);
+      if (item === undefined || line.choice === null) {
+        continue;
+      }
+      if (item.sizeDeltas === null || line.choice >= item.sizeDeltas.length) {
+        return refuse("INVALID_OPTION_SELECTION");
+      }
     }
     order.status = "making";
     order.pickupCode = this.takePickupCode();

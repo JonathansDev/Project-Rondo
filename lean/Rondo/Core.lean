@@ -309,6 +309,16 @@ def routeItems (menu : List MenuItem) : List OrderItem → Except ErrorCode (Lis
         let nextB := (k == .B) || hasB
         .ok ({ item with kitchen := some k } :: routedRest, nextA, nextB)
 
+/-- True when an item of the order is paused on the menu now. An unpaid order
+holding one can no longer be paid (his call, 12-15). Items missing from the
+menu are left to `routeItems`. -/
+def hasPausedItem (menu : List MenuItem) : List OrderItem → Bool
+  | [] => false
+  | item :: rest =>
+    match findMenu menu item.menuItemId with
+    | some menuItem => menuItem.paused || hasPausedItem menu rest
+    | none => hasPausedItem menu rest
+
 def getQtyAcc (acc : List (String × Nat)) (id : String) : Nat :=
   match acc with
   | [] => 0
@@ -592,6 +602,8 @@ def execPayOrder (state : DomainState) (orderId : String) (now : Nat) :
   | some order =>
     if order.status ≠ .waiting_payment then
       .error .INVALID_STATE_TRANSITION
+    else if hasPausedItem state.menu order.items then
+      .error .ITEM_PAUSED
     else
       match routeItems state.menu order.items with
       | .error e => .error e

@@ -5,6 +5,7 @@ import {
   ORDER_RATE_LIMITED_MESSAGE,
   WS_CHANNELS,
   clearRecords,
+  toClearedIdempotencyRecord,
   createInitialState,
   generateAdminReport,
   getAdminMenu,
@@ -611,9 +612,12 @@ export class RondoHub {
   }
 
   /**
-   * Permanently deletes every order, both cash amounts, the audit log and the
-   * remembered action ids, restarts payment and pickup codes, and pushes the
-   * emptied state to every screen. Returns how many orders were deleted.
+   * Permanently deletes every order, both cash amounts and the audit log,
+   * restarts payment and pickup codes, and pushes the emptied state to every
+   * screen. Remembered action ids keep only their id, type and fingerprint
+   * until they expire as before, so a phone resending a request from before
+   * the deletion is refused instead of opening a new order. Returns how many
+   * orders were deleted.
    */
   private clearAllRecords(): number {
     const deletedOrders = Object.keys(this.state.orders).length;
@@ -623,7 +627,7 @@ export class RondoHub {
     this.db.transaction(() => {
       this.db.run("DELETE FROM orders");
       this.db.run("DELETE FROM audit_log");
-      this.db.run("DELETE FROM idempotency");
+      this.clearIdempotencyRecords(now);
       this.db.run("DELETE FROM events");
       this.writeCounter("nextPaymentCode", next.counters.nextPaymentCode);
       this.writeCounter("nextPickupCode", next.counters.nextPickupCode);
@@ -641,6 +645,22 @@ export class RondoHub {
     this.version = nextVersion;
     this.broadcast(WS_CHANNELS);
     return deletedOrders;
+  }
+
+  /** Drops expired action records and strips the result from the rest. */
+  private clearIdempotencyRecords(now: number): void {
+    this.db.run("DELETE FROM idempotency WHERE expires_at <= ?", now);
+    const rows = this.db.all<{ scope_key: string; record: string }>(
+      "SELECT scope_key, record FROM idempotency",
+    );
+    for (const row of rows) {
+      const cleared = toClearedIdempotencyRecord(JSON.parse(row.record) as IdempotencyRecord);
+      this.db.run(
+        "UPDATE idempotency SET record = ? WHERE scope_key = ?",
+        JSON.stringify(cleared),
+        row.scope_key,
+      );
+    }
   }
 
   private recordAuthAudit(

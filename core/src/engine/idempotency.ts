@@ -62,6 +62,22 @@ export function checkIdempotencyRecord(
   return { status: "conflict" };
 }
 
+/**
+ * What remains of an action's record after every record is permanently
+ * deleted: its id, type and fingerprint, so a resend is still recognized, and
+ * no result, since the result holds the orders that were deleted.
+ */
+export function toClearedIdempotencyRecord(record: IdempotencyRecord): IdempotencyRecord {
+  return {
+    actionId: record.actionId,
+    actionType: record.actionType,
+    payloadFingerprint: record.payloadFingerprint,
+    result: null,
+    createdAt: record.createdAt,
+    cleared: true,
+  };
+}
+
 export function buildAuditEvent(
   eventSeq: number,
   ctx: MutationContext,
@@ -121,6 +137,13 @@ export function runIdempotentMutation<TResult>(
     return fail(
       API_ERROR_CODES.ACTION_ID_CONFLICT,
       "動作編號已使用於不同的操作內容",
+    );
+  }
+
+  if (idempotencyCheck.status === "match" && idempotencyCheck.record.cleared === true) {
+    return fail(
+      API_ERROR_CODES.ACTION_BEFORE_RECORDS_CLEARED,
+      "這個請求在記錄刪除前已處理過，請重新整理頁面",
     );
   }
 

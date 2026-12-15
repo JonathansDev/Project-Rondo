@@ -66,6 +66,7 @@ export const API_ERROR_CODES = {
   INVALID_INPUT: "INVALID_INPUT",
   INVALID_ACTION_ID: "INVALID_ACTION_ID",
   ACTION_ID_CONFLICT: "ACTION_ID_CONFLICT",
+  ACTION_BEFORE_RECORDS_CLEARED: "ACTION_BEFORE_RECORDS_CLEARED",
   EMPTY_ORDER: "EMPTY_ORDER",
   INVALID_QUANTITY: "INVALID_QUANTITY",
   INVALID_NOTE: "INVALID_NOTE",
@@ -246,6 +247,13 @@ export interface IdempotencyRecord<TResult = unknown> {
   readonly payloadFingerprint: string;
   readonly result: TResult;
   readonly createdAt: number;
+  /**
+   * Set when every record was permanently deleted after this action ran
+   * (spec rule 17a). The result, which held the deleted records, is dropped
+   * then, but the action id stays known, so a resend from before the deletion
+   * is refused instead of running again in the emptied state.
+   */
+  readonly cleared?: true;
 }
 
 export interface StateCounters {

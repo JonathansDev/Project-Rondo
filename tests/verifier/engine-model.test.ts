@@ -463,18 +463,11 @@ function checkCsv(h: Harness): void {
   assert.equal(summary.get("已收款總額"), String(expected.paidTotal));
   assert.equal(summary.get("應有現金"), String(expected.expectedCash));
   assert.equal(summary.get("實點現金"), h.model.actualCash === null ? "未填" : String(h.model.actualCash));
-  // A number the system works out itself is written as a plain number under the rule the builder is
-  // moving to; main still puts a quote before a shortfall ('-40). The strict check is the todo test in
-  // csv-input.test.ts, so this one accepts both until that fix lands.
-  const difference = summary.get("現金差額");
-  if (expected.cashDifference === null) {
-    assert.equal(difference, "未填");
-  } else {
-    assert.ok(
-      difference === String(expected.cashDifference) || difference === `'${expected.cashDifference}`,
-      `cash difference cell ${String(difference)} should read ${expected.cashDifference}`,
-    );
-  }
+  // A number the system works out itself is written as a plain number, a shortfall included (12-15).
+  assert.equal(
+    summary.get("現金差額"),
+    expected.cashDifference === null ? "未填" : String(expected.cashDifference),
+  );
   assert.equal(summary.get("未付款訂單數"), String(expected.unpaidOrderCount));
   assert.equal(summary.get("已作廢訂單數"), String(expected.voidedOrderCount));
 }

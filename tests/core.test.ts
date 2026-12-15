@@ -1159,12 +1159,30 @@ describe("payment code wrap-around, pickup code sequence, and kitchen snapshot a
     assert.equal(getKitchenOrders(state, "A").length, 1);
     assert.equal(getKitchenOrders(state, "B").length, 0);
 
-    // Paying ord2 routes ord2 to kitchen B (even though paused now).
+    // Paying ord2 while its item is paused is refused, and no kitchen gets it.
+    const refused = payOrder(
+      state,
+      { actionId: "ks-pay-2", orderId: ord2.result.order.id },
+      { now: t0 + 5000, actor: "counter" },
+    );
+    assert.equal(refused.ok, false);
+    if (!refused.ok) assert.equal(refused.error.code, API_ERROR_CODES.ITEM_PAUSED);
+    assert.equal(getKitchenOrders(state, "A").length, 1);
+    assert.equal(getKitchenOrders(state, "B").length, 0);
+
+    // Once the item is back on sale, paying ord2 routes it to kitchen B.
+    state = unwrap(
+      updateMenuItem(
+        state,
+        { actionId: "ks-unpause", itemId: chickenId, paused: false },
+        { now: t0 + 6000, actor: "counter" },
+      ),
+    ).state;
     state = unwrap(
       payOrder(
         state,
-        { actionId: "ks-pay-2", orderId: ord2.result.order.id },
-        { now: t0 + 5000, actor: "counter" },
+        { actionId: "ks-pay-2b", orderId: ord2.result.order.id },
+        { now: t0 + 7000, actor: "counter" },
       ),
     ).state;
     assert.equal(getKitchenOrders(state, "A").length, 1);
@@ -1261,7 +1279,8 @@ describe("counter sorting, search, customer view, and admin menu/orders (Rules 4
 
     assert.equal(parseCounterSearchQuery("001").kind, "payment_code");
     assert.equal(parseCounterSearchQuery("1000").kind, "pickup_code");
-    for (const bad of ["", "12", "12345", "abc", "01a", "1000 "]) {
+    assert.equal(parseCounterSearchQuery("12345").kind, "pickup_code");
+    for (const bad of ["", "12", "1234567890", "abc", "01a", "1000 "]) {
       if (bad === "1000 ") {
         assert.equal(parseCounterSearchQuery(bad).kind, "pickup_code");
       } else {
@@ -1607,6 +1626,15 @@ describe("financial report math and CSV formula-injection safety (Rules 17, 18, 
     assert.equal(csv.includes("開店金額,0"), true);
     assert.equal(csv.includes("已收款總額,45"), true);
     assert.equal(csv.includes("應有現金,45"), true);
+
+    // A shortfall the system calculates is a plain number Excel can add up,
+    // while typed text keeps its quote.
+    const short = unwrap(setActualCash(state, { actionId: "csv-actual", amount: 5 }, { now: utcMs + 120_000, actor: "admin" })).state;
+    const shortCsv = generateReportCsv(short);
+    assert.equal(shortCsv.includes("現金差額,-40\r\n"), true);
+    assert.equal(shortCsv.includes("'-40"), false);
+    assert.equal(shortCsv.includes("實點現金,5\r\n"), true);
+    assert.equal(shortCsv.includes("'=HYPERLINK"), true);
   });
 });
 

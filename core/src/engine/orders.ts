@@ -503,6 +503,11 @@ export function payOrder(
         );
       }
 
+      const unavailable = findUnavailableLine(state, order.items);
+      if (unavailable !== null) {
+        return unavailable;
+      }
+
       let hasA = false;
       let hasB = false;
       const routedItems: OrderItemSnapshot[] = [];
@@ -638,4 +643,44 @@ export function voidOverdueOrders(
       };
     },
   );
+}
+
+/**
+ * Why an unpaid order can no longer be paid: one of its items was paused, or
+ * a choice it was ordered with (a size, say) was removed from the menu after
+ * it was placed. Paused items are looked for first, across every line, then
+ * removed choices; an item missing from the menu is left to the routing that
+ * follows. Returns null when every line can still be made (his call, 12-15).
+ */
+function findUnavailableLine(
+  state: DomainState,
+  items: readonly OrderItemSnapshot[],
+): { readonly ok: false; readonly error: DomainError } | null {
+  for (const item of items) {
+    const menuItem = getOwn(state.menu, item.menuItemId);
+    if (menuItem !== undefined && menuItem.paused) {
+      return fail(
+        API_ERROR_CODES.ITEM_PAUSED,
+        `「${item.name}」已暫停販售，這張單不能收款，請客人重新點餐`,
+      );
+    }
+  }
+  for (const item of items) {
+    const menuItem = getOwn(state.menu, item.menuItemId);
+    if (menuItem === undefined) {
+      continue;
+    }
+    for (const selected of item.selectedOptions) {
+      const group = menuItem.optionGroups.find((g) => g.id === selected.groupId);
+      for (const choice of selected.choices) {
+        if (group === undefined || !group.choices.some((c) => c.id === choice.choiceId)) {
+          return fail(
+            API_ERROR_CODES.INVALID_OPTION_SELECTION,
+            `「${item.name}」的選項「${choice.label}」已從菜單刪除，這張單不能收款，請客人重新點餐`,
+          );
+        }
+      }
+    }
+  }
+  return null;
 }

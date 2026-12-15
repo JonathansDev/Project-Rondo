@@ -33,6 +33,7 @@ export {
 export {
   canonicalizePayload,
   checkIdempotencyRecord,
+  toClearedIdempotencyRecord,
 } from "./engine/idempotency.ts";
 export {
   createOrder,

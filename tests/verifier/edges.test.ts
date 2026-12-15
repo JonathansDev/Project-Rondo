@@ -1,6 +1,5 @@
 // Edge cases at the limits the spec names, concurrent requests through the API,
-// and a resent request after the order hub restarts. A test marked `todo` records
-// a finding for the builder: it runs and reports, but does not turn CI red.
+// and a resent request after the order hub restarts.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -63,7 +62,6 @@ describe("verifier: limits at their exact edges", () => {
 
   it(
     "the counter can still find an order by pickup code once codes pass 9999",
-    { todo: "finding: pickup codes grow to 5 digits after 9,000 paid orders, and counter search only reads 3 or 4 digits (the spec says 4 digits)" },
     () => {
       const { state: base, itemId } = menuState();
       const state: DomainState = { ...base, counters: { ...base.counters, nextPickupCode: 10_000 } };
