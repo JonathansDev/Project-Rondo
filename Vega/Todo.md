@@ -1,10 +1,15 @@
 # Project Rondo — Todo
 
-Next number: RD-13
+Next number: RD-18
 
-- [P1] RD-07 First setup and the menu are done; try one order end to end on an iPhone and an Android phone, and look at the margins and the red 〈永久刪除所有記錄〉 button at the bottom of `/admin` (do not press 〈永久刪除〉 during the fair) (who: Jonathan)
-- [P1] RD-08 Send the approved class post `.tmp/2026-12-04-Class-Post.md` once RD-07's check passes (who: Jonathan)
-- [P3] RD-09 Restyle the counter's 菜單設定 (`MenuManager.tsx`), 通行碼設定 (`SettingsModal.tsx`) and first-setup screen (`CounterSetup.tsx`) to the approved sample, which the staff rebuild left on the old look with only the kitchen names changed (their margins already follow the 16/34 rule), and remove the unused order-card and header classes from `counter.css` (who: Claude)
-- [P3] RD-10 Re-measure speed and storage with 2,000 orders under the 60-a-minute site cap and the 30-a-minute per-address limit, by spreading customer orders over simulated time or by walk-ins, and report the numbers (who: Claude)
+The fair on 12-05 is over; open items are post-fair tidying and optimization, with nothing a user would notice changing unless he says so (his call, 12-15).
 
-Done: RD-11 admin page permanently deletes all records (spec rule 17a), 8 tests, PR #2. RD-12 margins unified: boxes 16, text 34. RD-03 Antigravity built the spec (PR #1). RD-04 verified, merged and deployed 12-05; the repository stays public (his call). RD-05 staff screens rebuilt by one Sonnet agent, Meat/Soda names. RD-06 per-address limit of 30 orders a minute in the Worker, with tests.
+- [P2] RD-13 Push branch `post-fair-hub-split` and open its pull request into `main`, once he says yes: the hub's routes split into modules, responses unchanged (who: Claude)
+- [P2] RD-15 Split `core/src/engine.ts` (2,348 lines) into modules by area (menu, orders, codes, cash and report) on its own branch from `main`, keeping its exports so the Lean differential test still holds; add tests around each part (who: Claude)
+- [P3] RD-16 Proposal, needs his call: stop keeping every idempotency record until 〈永久刪除所有記錄〉. They hold a full copy of each answer and fill half the storage (10.3 of 20 MB at 2,000 orders); they could be removed once expired, or keep only what a resend needs. No screen changes (who: Jonathan decides, Claude builds)
+- [P3] RD-17 Proposal, needs his call: the admin report answer carries every order (1.3 MB at 2,000 orders), slow on a phone. Paging or a summary would change what the admin page shows, so it needs a spec change first (who: Jonathan decides)
+- [P3] RD-09 Restyle the counter's 菜單設定 (`MenuManager.tsx`), 通行碼設定 (`SettingsModal.tsx`) and first-setup screen (`CounterSetup.tsx`) to the approved sample, which the staff rebuild left on the old look with only the kitchen names changed (their margins already follow the 16/34 rule), and remove the unused order-card and header classes from `counter.css`; on hold, since the post-fair phase changes nothing he sees unless he asks (who: Claude)
+
+Done: RD-14 tests 85 → 104 (route access table, path parsers, fair-day volume), on `post-fair-hub-split`. RD-10 speed and storage re-measured under the order limits with `npm run bench` (numbers in [[Now]], 12-15). RD-11 admin page permanently deletes all records (spec rule 17a), 8 tests, PR #2. RD-12 margins unified: boxes 16, text 34. RD-03 Antigravity built the spec (PR #1). RD-04 verified, merged and deployed 12-05; the repository stays public (his call). RD-05 staff screens rebuilt by one Sonnet agent, Meat/Soda names. RD-06 per-address limit of 30 orders a minute in the Worker, with tests.
+
+Closed with the fair (12-15): RD-07 his real-phone check and RD-08 the class post were for the fair day; their outcome is not recorded.
