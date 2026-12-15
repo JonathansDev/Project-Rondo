@@ -1261,7 +1261,8 @@ describe("counter sorting, search, customer view, and admin menu/orders (Rules 4
 
     assert.equal(parseCounterSearchQuery("001").kind, "payment_code");
     assert.equal(parseCounterSearchQuery("1000").kind, "pickup_code");
-    for (const bad of ["", "12", "12345", "abc", "01a", "1000 "]) {
+    assert.equal(parseCounterSearchQuery("12345").kind, "pickup_code");
+    for (const bad of ["", "12", "1234567890", "abc", "01a", "1000 "]) {
       if (bad === "1000 ") {
         assert.equal(parseCounterSearchQuery(bad).kind, "pickup_code");
       } else {

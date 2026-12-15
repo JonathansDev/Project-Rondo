@@ -460,6 +460,9 @@ export function getPublicBoardView(state: DomainState): PublicBoardView {
   return { preparing, ready };
 }
 
+/** Longest query read as a pickup code; far beyond any one event's orders. */
+export const MAX_PICKUP_CODE_DIGITS = 9;
+
 export function parseCounterSearchQuery(rawQuery: string): CounterSearchQuery {
   const trimmed = rawQuery.trim();
   if (!/^\d+$/.test(trimmed)) {
@@ -468,7 +471,9 @@ export function parseCounterSearchQuery(rawQuery: string): CounterSearchQuery {
   if (trimmed.length === 3) {
     return { kind: "payment_code", code: trimmed };
   }
-  if (trimmed.length === 4) {
+  // Pickup codes count up from 1000 with no upper bound, so after 9,000
+  // paid orders they grow past four digits; every longer code is one too.
+  if (trimmed.length >= 4 && trimmed.length <= MAX_PICKUP_CODE_DIGITS) {
     return { kind: "pickup_code", code: trimmed };
   }
   return { kind: "invalid", query: trimmed };

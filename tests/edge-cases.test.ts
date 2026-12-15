@@ -691,8 +691,8 @@ describe("HTTP API edge cases: counter direct walk-in orders, undo matrix, and s
     const boardAfterUndoComp = await counter.json<BoardResponse>("GET", API_ROUTES.board);
     assert.equal(boardAfterUndoComp.body.ready.includes("1005"), true);
 
-    // Counter search boundary inputs: empty, non-digits, 2 digits, 5 digits, nonexistent 3 & 4 digits.
-    for (const q of ["", "abc", "12", "12345"]) {
+    // Counter search boundary inputs: empty, non-digits, 2 digits, 10 digits, nonexistent 3, 4 and 5 digits.
+    for (const q of ["", "abc", "12", "1234567890"]) {
       const res = await counter.json<CounterSearchResponse>(
         "GET",
         `${API_ROUTES.counterSearch}?q=${encodeURIComponent(q)}`,
@@ -717,5 +717,14 @@ describe("HTTP API edge cases: counter direct walk-in orders, undo matrix, and s
     assert.equal(missingPickupCode.status, 200);
     assert.equal(missingPickupCode.body.kind, "pickup_code");
     assert.equal(missingPickupCode.body.matches.length, 0);
+
+    // Pickup codes pass 9999 after 9,000 paid orders, so 5 digits is a pickup code too.
+    const missingLongPickupCode = await counter.json<CounterSearchResponse>(
+      "GET",
+      `${API_ROUTES.counterSearch}?q=12345`,
+    );
+    assert.equal(missingLongPickupCode.status, 200);
+    assert.equal(missingLongPickupCode.body.kind, "pickup_code");
+    assert.equal(missingLongPickupCode.body.matches.length, 0);
   });
 });

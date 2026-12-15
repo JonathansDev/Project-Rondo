@@ -132,8 +132,19 @@ const INITIAL_SEARCH: SearchState = {
   error: null,
 };
 
+/**
+ * Longest search the box takes. Payment codes have 3 digits; pickup codes start
+ * at 4 and grow past 9999 after 9,000 paid orders (matches the core's limit).
+ */
+const MAX_SEARCH_DIGITS = 9;
+
 function sanitizeDigits(raw: string): string {
-  return raw.replace(/\D/g, "").slice(0, 4);
+  return raw.replace(/\D/g, "").slice(0, MAX_SEARCH_DIGITS);
+}
+
+/** A 3-digit payment code or a pickup code of 4 digits or more. */
+function isSearchableQuery(digits: string): boolean {
+  return digits.length >= 3;
 }
 
 /**
@@ -303,7 +314,7 @@ export default function CounterPage() {
     async (digits: string) => {
       searchAbortRef.current?.abort();
 
-      if (digits.length !== 3 && digits.length !== 4) {
+      if (!isSearchableQuery(digits)) {
         setSearch((prev) => ({
           ...prev,
           loading: false,
@@ -406,7 +417,7 @@ export default function CounterPage() {
       setDataVersion(version);
       setNow(Date.now());
       const activeQuery = searchQueryRef.current;
-      if (activeQuery.length === 3 || activeQuery.length === 4) {
+      if (isSearchableQuery(activeQuery)) {
         void executeSearch(activeQuery);
       }
     },
@@ -416,7 +427,7 @@ export default function CounterPage() {
 
   const refreshActiveSearchIfAny = useCallback(() => {
     const activeQuery = searchQueryRef.current;
-    if (activeQuery.length === 3 || activeQuery.length === 4) {
+    if (isSearchableQuery(activeQuery)) {
       void executeSearch(activeQuery);
     }
   }, [executeSearch]);
@@ -695,7 +706,7 @@ export default function CounterPage() {
       setSearch(INITIAL_SEARCH);
       return;
     }
-    if (digits.length === 3 || digits.length === 4) {
+    if (isSearchableQuery(digits)) {
       void executeSearch(digits);
     } else {
       searchAbortRef.current?.abort();
@@ -713,7 +724,7 @@ export default function CounterPage() {
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const digits = sanitizeDigits(search.query);
-    if (digits.length === 3 || digits.length === 4) {
+    if (isSearchableQuery(digits)) {
       void executeSearch(digits);
     } else if (digits.length > 0) {
       setSearch((prev) => ({
@@ -962,7 +973,7 @@ export default function CounterPage() {
                       inputMode="numeric"
                       pattern="[0-9]*"
                       autoComplete="off"
-                      maxLength={4}
+                      maxLength={MAX_SEARCH_DIGITS}
                       className="s-search__input"
                       placeholder="付款碼 3 位或取餐碼 4 位"
                       aria-label="搜尋付款碼或取餐碼，僅接受數字"
@@ -992,8 +1003,8 @@ export default function CounterPage() {
                     ? "輸入 3 位數查橙色付款碼，輸入 4 位數查綠色取餐碼"
                     : search.query.length === 3
                       ? "正在查詢 3 位數付款碼（收款）"
-                      : search.query.length === 4
-                        ? "正在查詢 4 位數取餐碼（交餐）"
+                      : search.query.length >= 4
+                        ? `正在查詢 ${search.query.length} 位數取餐碼（交餐）`
                         : "請繼續輸入至 3 位數（付款碼）或 4 位數（取餐碼）"}
                 </p>
               </form>
