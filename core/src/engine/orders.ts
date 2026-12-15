@@ -59,7 +59,14 @@ export function allocatePaymentCode(
       activeUnpaidCodes.add(order.paymentCode);
     }
   }
+  return pickPaymentCode(activeUnpaidCodes, startNumber);
+}
 
+/** The first payment code from startNumber on, wrapping round, that no unpaid order holds. */
+function pickPaymentCode(
+  activeUnpaidCodes: ReadonlySet<string>,
+  startNumber: number,
+): { readonly code: string; readonly nextNumber: number } | null {
   const totalSlots = PAYMENT_CODE_MAX - PAYMENT_CODE_MIN + 1;
   for (let offset = 0; offset < totalSlots; offset += 1) {
     const candidate = ((startNumber - PAYMENT_CODE_MIN + offset) % totalSlots) + PAYMENT_CODE_MIN;
@@ -242,13 +249,27 @@ export function createOrder(
         return prepared;
       }
 
+      // One pass over the orders gathers everything the three limits below
+      // need; they are still checked in the same order as before.
       let unpaidForDevice = 0;
+      let newOrdersInWindow = 0;
+      let oldestInWindow = ctx.now;
+      const activeUnpaidCodes = new Set<string>();
       for (const existingOrder of Object.values(state.orders)) {
+        if (existingOrder.status === "waiting_payment") {
+          if (existingOrder.deviceId === input.deviceId) {
+            unpaidForDevice += 1;
+          }
+          if (existingOrder.paymentCode !== null) {
+            activeUnpaidCodes.add(existingOrder.paymentCode);
+          }
+        }
         if (
-          existingOrder.deviceId === input.deviceId &&
-          existingOrder.status === "waiting_payment"
+          existingOrder.deviceId !== COUNTER_DIRECT_DEVICE_ID &&
+          ctx.now - existingOrder.createdAt < NEW_ORDER_WINDOW_MS
         ) {
-          unpaidForDevice += 1;
+          newOrdersInWindow += 1;
+          oldestInWindow = Math.min(oldestInWindow, existingOrder.createdAt);
         }
       }
 
@@ -257,18 +278,6 @@ export function createOrder(
           API_ERROR_CODES.MAX_UNPAID_ORDERS_REACHED,
           `您目前已有 ${MAX_UNPAID_ORDERS_PER_DEVICE} 張未付款訂單，請先至櫃檯付款後再點餐`,
         );
-      }
-
-      let newOrdersInWindow = 0;
-      let oldestInWindow = ctx.now;
-      for (const existingOrder of Object.values(state.orders)) {
-        if (
-          existingOrder.deviceId !== COUNTER_DIRECT_DEVICE_ID &&
-          ctx.now - existingOrder.createdAt < NEW_ORDER_WINDOW_MS
-        ) {
-          newOrdersInWindow += 1;
-          oldestInWindow = Math.min(oldestInWindow, existingOrder.createdAt);
-        }
       }
 
       if (newOrdersInWindow >= MAX_NEW_UNPAID_ORDERS_PER_WINDOW) {
@@ -284,8 +293,8 @@ export function createOrder(
         );
       }
 
-      const allocated = allocatePaymentCode(
-        state.orders,
+      const allocated = pickPaymentCode(
+        activeUnpaidCodes,
         state.counters.nextPaymentCode,
       );
       if (allocated === null) {
