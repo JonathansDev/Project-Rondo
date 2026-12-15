@@ -285,7 +285,9 @@ describe("state", () => {
     };
     const cleared = clearRecords(busy);
     assert.deepEqual(cleared.orders, {});
-    assert.deepEqual(cleared.idempotency, {});
+    assert.deepEqual(cleared.idempotency, {
+      a1: { actionId: undefined, actionType: undefined, payloadFingerprint: undefined, result: null, createdAt: undefined, cleared: true },
+    });
     assert.deepEqual(cleared.auditLog, []);
     assert.deepEqual(cleared.cash, base.cash);
     assert.deepEqual(cleared.counters, { ...busy.counters, nextPaymentCode: base.counters.nextPaymentCode, nextPickupCode: base.counters.nextPickupCode });

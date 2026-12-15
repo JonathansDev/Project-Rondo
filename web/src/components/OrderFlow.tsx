@@ -480,6 +480,15 @@ export function OrderFlow({
         return;
       }
 
+      if (error.code === API_ERROR_CODES.ACTION_BEFORE_RECORDS_CLEARED) {
+        // The records were deleted after this cart was first sent, so the
+        // resend was refused. A fresh action id lets the next press be a new
+        // order instead of being refused again.
+        resetSubmitActionId();
+        setSubmitError("系統記錄已清除，先前送出的訂單已不存在。請確認購物車後再送出一次。");
+        return;
+      }
+
       if (
         error.code === API_ERROR_CODES.ITEM_PAUSED ||
         error.code === API_ERROR_CODES.ITEM_NOT_FOUND

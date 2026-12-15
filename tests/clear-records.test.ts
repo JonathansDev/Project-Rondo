@@ -135,6 +135,37 @@ describe("clearRecords (Rule 17a)", () => {
     assert.equal(cleared.counters.nextMenuItemSeq, state.counters.nextMenuItemSeq);
     assert.equal(cleared.counters.nextEventSeq, state.counters.nextEventSeq);
   });
+
+  it("refuses a resend from before the deletion instead of opening a new order", () => {
+    const menu = unwrap(
+      createMenuItem(
+        createInitialState(),
+        { actionId: "m1", name: "汽水", price: 30, kitchen: "B" },
+        { now: 1, actor: "counter" },
+      ),
+    );
+    const itemId = menu.result.item.id;
+    const input = { actionId: "o1", deviceId: "dev-1", items: [{ menuItemId: itemId, qty: 1, expectedUnitPrice: 30 }] };
+    const order = unwrap(createOrder(menu.state, input, { now: 2, actor: "customer" }));
+
+    const cleared = clearRecords(order.state);
+    const record = cleared.idempotency["o1"];
+    assert.equal(record?.cleared, true);
+    assert.equal(record?.result, null, "the deleted order must not survive inside the record");
+
+    const resent = createOrder(cleared, input, { now: 3, actor: "customer" });
+    assert.equal(resent.ok, false);
+    assert.equal(!resent.ok && resent.error.code, API_ERROR_CODES.ACTION_BEFORE_RECORDS_CLEARED);
+    const menuResent = createMenuItem(cleared, { actionId: "m1", name: "汽水", price: 30, kitchen: "B" }, { now: 3, actor: "counter" });
+    assert.equal(!menuResent.ok && menuResent.error.code, API_ERROR_CODES.ACTION_BEFORE_RECORDS_CLEARED);
+    assert.equal(Object.keys(cleared.menu).length, 1);
+
+    // The same action id with other content is still a conflict, and a new id orders as usual.
+    const other = createOrder(cleared, { ...input, items: [{ ...input.items[0]!, qty: 2 }] }, { now: 3, actor: "customer" });
+    assert.equal(!other.ok && other.error.code, API_ERROR_CODES.ACTION_ID_CONFLICT);
+    const fresh = unwrap(createOrder(cleared, { ...input, actionId: "o2" }, { now: 3, actor: "customer" }));
+    assert.equal(fresh.result.order.paymentCode, "001");
+  });
 });
 
 describe("POST /api/admin/clear-records (Rule 17a)", () => {
@@ -220,6 +251,50 @@ describe("POST /api/admin/clear-records (Rule 17a)", () => {
     assert.deepEqual(body.orders, []);
     assert.equal(body.report.openingCash, 0);
     assert.equal(body.report.actualCash, null);
+  });
+
+  it("refuses a phone's resend from before the deletion, also after a restart, and keeps no deleted order", async () => {
+    const { env, admin, customer, itemId } = await dayInProgress();
+    const resendBody = { actionId: "clear-ord-1", items: [{ menuItemId: itemId, qty: 2, expectedUnitPrice: 50 }] };
+    assert.equal(
+      (await admin.json("POST", API_ROUTES.adminClearRecords, clearBody(SETUP_SECRETS.adminCode))).status,
+      200,
+    );
+
+    const rows = env.db.prepare("SELECT record FROM idempotency").all() as { record: string }[];
+    assert.ok(rows.length > 0);
+    for (const row of rows) {
+      const record = JSON.parse(row.record) as { cleared?: boolean; result: unknown };
+      assert.equal(record.cleared, true);
+      assert.equal(record.result, null);
+    }
+
+    const resent = await customer.json<{ error: { code: string } }>("POST", API_ROUTES.orders, resendBody);
+    assert.equal(resent.status, 409);
+    assert.equal(resent.body.error.code, API_ERROR_CODES.ACTION_BEFORE_RECORDS_CLEARED);
+    const mine = await customer.json<MyOrdersResponse>("GET", API_ROUTES.myOrders);
+    assert.deepEqual(mine.body.orders, []);
+
+    const restarted = new RondoHub({
+      storage: nodeSqlite(env.db),
+      secrets: TEST_SECRETS,
+      sockets: new MemorySocketRegistry(),
+      now: () => env.getNow(),
+    });
+    const res = await createWorkerApp(restarted).fetch(
+      new Request("https://rondo.example/api/orders", {
+        method: "POST",
+        headers: { cookie: customer.cookieHeader(), "content-type": "application/json", origin: "https://rondo.example" },
+        body: JSON.stringify(resendBody),
+      }),
+    );
+    assert.equal(res.status, 409);
+    assert.equal(((await res.json()) as { error: { code: string } }).error.code, API_ERROR_CODES.ACTION_BEFORE_RECORDS_CLEARED);
+
+    // A new order from the same phone still goes through and starts at 001.
+    const next = await customer.json<CreateOrderResponse>("POST", API_ROUTES.orders, { ...resendBody, actionId: "after-clear-new" });
+    assert.equal(next.status, 201);
+    assert.equal(next.body.order.paymentCode, "001");
   });
 
   it("pushes the emptied state to open screens", async () => {

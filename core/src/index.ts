@@ -139,6 +139,7 @@ export type {
 export {
   canonicalizePayload,
   checkIdempotencyRecord,
+  toClearedIdempotencyRecord,
   clearRecords,
   completeOrder,
   confirmOrder,

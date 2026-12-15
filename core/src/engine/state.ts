@@ -3,7 +3,9 @@ import {
   PAYMENT_CODE_MIN,
   PICKUP_CODE_START,
   type DomainState,
+  type IdempotencyRecord,
 } from "../types.ts";
+import { toClearedIdempotencyRecord } from "./idempotency.ts";
 
 export function createInitialState(): DomainState {
   return {
@@ -33,6 +35,8 @@ export function createInitialState(): DomainState {
  * amounts back to their initial values, and payment and pickup codes issued
  * from the start again. Menu, costs and settings stay. Order, menu and audit
  * sequence numbers keep counting so an internal id is never issued twice.
+ * Each remembered action keeps only its id, type and fingerprint, so a resend
+ * from before the deletion is refused rather than run again.
  */
 export function clearRecords(state: DomainState): DomainState {
   const initial = createInitialState();
@@ -45,7 +49,16 @@ export function clearRecords(state: DomainState): DomainState {
       nextPickupCode: initial.counters.nextPickupCode,
     },
     cash: initial.cash,
-    idempotency: {},
+    idempotency: clearIdempotency(state.idempotency),
     auditLog: [],
   };
+}
+
+function clearIdempotency(
+  records: DomainState["idempotency"],
+): Record<string, IdempotencyRecord> {
+  // fromEntries keeps every action id an own key, "__proto__" included.
+  return Object.fromEntries(
+    Object.entries(records).map(([actionId, record]) => [actionId, toClearedIdempotencyRecord(record)]),
+  );
 }
