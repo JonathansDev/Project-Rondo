@@ -12,6 +12,7 @@ import {
   createOrder,
   searchCounterOrders,
   type AdminReportResponse,
+  type BoardResponse,
   type CounterMenuMutationResponse,
   type CounterOrdersResponse,
   type KitchenCompleteResponse,
@@ -22,6 +23,7 @@ import {
 } from "../../core/src/index.ts";
 import { MemorySocketRegistry, RondoHub, createWorkerApp, nodeSqlite } from "../../worker/src/app.ts";
 import {
+  SETUP_SECRETS,
   TEST_SECRETS,
   TestClient,
   completeFirstSetup,
@@ -226,6 +228,111 @@ describe("verifier: concurrent requests through the API", () => {
     }
     const mine = await phone.json<{ orders: { status: string }[] }>("GET", API_ROUTES.myOrders);
     assert.equal(mine.body.orders[0]?.status, "waiting_counter");
+  });
+
+  it("a payment and a void of the same overdue order at the same moment: it ends paid or voided, never both (Rules 1, 9)", async () => {
+    const { env, counter, itemId } = await apiHarness();
+    const second = await loginStaff(env, "counter");
+    const placed = await order(env.createClient(), itemId, "late-payer");
+    const id = placed.body.order.id;
+    env.advanceBy(15 * 60_000 + 1);
+    const [pay, voided] = await Promise.all([
+      counter.json<ErrorBody>("POST", `/api/counter/orders/${id}/pay`, { actionId: "pay-late" }),
+      second.json<{ voidedCount: number } & ErrorBody>("POST", API_ROUTES.counterVoidOverdue, { actionId: "void-late" }),
+    ]);
+    noServerErrors([pay, voided]);
+    assert.equal(voided.status, 200, "the void itself always runs");
+    const admin = await loginStaff(env, "admin");
+    const report = (await admin.json<AdminReportResponse>("GET", API_ROUTES.adminReport)).body.report;
+    if (pay.status < 300) {
+      assert.equal(voided.body.voidedCount, 0, "a paid order is not voided");
+      assert.deepEqual([report.paidTotal, report.voidedOrderCount], [20, 0]);
+    } else {
+      assert.equal(pay.body.error?.code, API_ERROR_CODES.INVALID_STATE_TRANSITION);
+      assert.equal(voided.body.voidedCount, 1);
+      assert.deepEqual([report.paidTotal, report.voidedOrderCount], [0, 1]);
+    }
+    assert.equal(report.paidOrderCount + report.voidedOrderCount, 1, "the order is counted exactly once");
+  });
+
+  it("a price change and an order at the old price at the same moment: the customer is never charged a price they did not see (Rules 6, 7)", async () => {
+    const { env, counter, itemId } = await apiHarness();
+    const phone = env.createClient();
+    const [placed, change] = await Promise.all([
+      order(phone, itemId, "old-price"),
+      counter.json("PUT", `${API_ROUTES.counterMenu}/${itemId}`, { actionId: "raise", price: 25 }),
+    ]);
+    noServerErrors([placed, change]);
+    assert.equal(change.status, 200);
+    if (placed.status < 300) {
+      assert.equal(placed.body.order.total, 20, "an accepted order keeps the price the customer saw");
+    } else {
+      assert.equal(placed.body.error?.code, API_ERROR_CODES.PRICE_MISMATCH, "otherwise it is sent back with the new price");
+    }
+    const retry = await phone.json<OrderResult>("POST", API_ROUTES.orders, {
+      actionId: "new-price",
+      items: [{ menuItemId: itemId, qty: 1, expectedUnitPrice: 25 }],
+    });
+    assert.equal(retry.status, 201, "ordering again at the new price works");
+    assert.equal(retry.body.order.total, 25);
+  });
+
+  it("an undo of the payment and the kitchen's finish at the same moment end in one of the two orders they could have run in (Rules 1, 11)", async () => {
+    const { env, counter, itemId } = await apiHarness();
+    const placed = await order(env.createClient(), itemId, "racing");
+    const id = placed.body.order.id;
+    assert.equal((await counter.json("POST", `/api/counter/orders/${id}/pay`, { actionId: "pay-racing" })).status, 200);
+    const soda = await loginStaff(env, "kitchen_b");
+    const [undo, done] = await Promise.all([
+      counter.json<ErrorBody>("POST", `/api/counter/orders/${id}/undo`, { actionId: "undo-racing" }),
+      soda.json<ErrorBody>("POST", `/api/kitchen/orders/${id}/complete`, { actionId: "done-racing" }),
+    ]);
+    noServerErrors([undo, done]);
+    assert.equal(undo.status, 200, "the undo always has a step to take back");
+
+    const view = await counter.json<CounterOrdersResponse>("GET", API_ROUTES.counterOrders);
+    const queue = await soda.json<KitchenOrdersResponse>("GET", API_ROUTES.kitchenOrders);
+    const board = await env.createClient().json<BoardResponse>("GET", API_ROUTES.board);
+    if (done.status < 300) {
+      // The kitchen went first; the undo then took back the kitchen's finish.
+      assert.deepEqual(view.body.making.map((o) => o.id), [id]);
+      assert.equal(view.body.making[0]?.kitchenStatus.B.done, false);
+      assert.deepEqual(queue.body.orders.map((o) => o.id), [id], "the kitchen sees it again");
+      assert.equal(board.body.preparing.length, 1);
+    } else {
+      // The undo went first; an unpaid order must not reach the kitchen or the board.
+      assert.equal(done.body.error?.code, API_ERROR_CODES.INVALID_STATE_TRANSITION);
+      assert.deepEqual(view.body.waitingPayment.map((o) => o.id), [id]);
+      assert.equal(queue.body.orders.length, 0);
+      assert.deepEqual([board.body.preparing.length, board.body.ready.length], [0, 0]);
+    }
+  });
+
+  it("clearing all records while an order arrives leaves one clean, consistent state (Rule 17a)", async () => {
+    const { env, itemId } = await apiHarness();
+    const admin = await loginStaff(env, "admin");
+    await order(env.createClient(), itemId, "old-event");
+    const phone = env.createClient();
+    const [cleared, placed] = await Promise.all([
+      admin.json<{ deletedOrders: number } & ErrorBody>("POST", API_ROUTES.adminClearRecords, { password: SETUP_SECRETS.adminCode }),
+      order(phone, itemId, "during-clear"),
+    ]);
+    noServerErrors([cleared, placed]);
+    assert.equal(cleared.status, 200);
+    assert.equal(placed.status, 201);
+
+    const report = (await admin.json<AdminReportResponse>("GET", API_ROUTES.adminReport)).body;
+    const mine = await phone.json<{ orders: { paymentCode: string }[] }>("GET", API_ROUTES.myOrders);
+    const survived = mine.body.orders.length === 1;
+    if (survived) {
+      assert.equal(cleared.body.deletedOrders, 1, "only the old order was deleted");
+      assert.equal(mine.body.orders[0]?.paymentCode, "001", "the new event starts again at 001");
+    } else {
+      assert.equal(cleared.body.deletedOrders, 2, "both orders were deleted together");
+    }
+    assert.equal(report.orders.length, survived ? 1 : 0, "the report and the phone agree");
+    const next = await order(env.createClient(), itemId, "after-clear");
+    assert.equal(next.body.order.paymentCode, survived ? "002" : "001", "codes carry on from the clean state");
   });
 });
 

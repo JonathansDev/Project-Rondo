@@ -13,7 +13,7 @@ import {
   type KitchenOrdersResponse,
   type MyOrdersResponse,
 } from "../../core/src/index.ts";
-import { completeFirstSetup, createTestEnv, loginStaff, type TestClient, type TestEnv } from "../helpers/harness.ts";
+import { assertNoLeakedFields, completeFirstSetup, createTestEnv, loginStaff, type TestClient, type TestEnv } from "../helpers/harness.ts";
 import { ReferenceModel, type LineRequest, type MKitchen, type Prediction } from "./reference-model.ts";
 import { MENU_FIXTURE, actionsArb, checkAsyncProperty, type Action, type LineSpec } from "./actions.ts";
 
@@ -26,6 +26,8 @@ interface Http {
   readonly devices: TestClient[];
   readonly itemIds: string[];
   seq: number;
+  /** When set, every answer to a customer, counter or kitchen is scanned for admin-only fields. */
+  scan: boolean;
   /** The last request that changed state, kept so it can be resent. */
   last: { readonly client: TestClient; readonly method: string; readonly path: string; readonly body: Record<string, unknown>; readonly status: number } | null;
   readonly log: string[];
@@ -75,6 +77,7 @@ async function newHttp(): Promise<Http> {
     devices,
     itemIds,
     seq: 0,
+    scan: false,
     last: null,
     log: [],
   };
@@ -141,6 +144,9 @@ async function send(
 ): Promise<Answer> {
   const answer = await client.json<Record<string, unknown>>(method, path, body);
   compare(h, label, predicted, answer);
+  if (h.scan && client !== h.admin) {
+    assertNoLeakedFields(answer.body);
+  }
   if (answer.status < 300) {
     h.last = { client, method, path, body, status: answer.status };
   }
@@ -345,6 +351,46 @@ describe("verifier: HTTP API against the reference model (Rules 1 to 13a, 18, 21
         await checkScreens(h);
       },
       100,
+    );
+  });
+});
+
+describe("verifier: no admin-only field reaches a customer, counter or kitchen (Rule 20)", () => {
+  it("never shows cost, profit or a device id outside the admin page, over random sequences", async () => {
+    await checkAsyncProperty(
+      actionsArb(50),
+      async (actions) => {
+        const h = await newHttp();
+        h.scan = true;
+        // Costs filled in for half the menu, so both "cost set" and "cost not set" paths are live.
+        for (const [index, id] of h.itemIds.entries()) {
+          if (index % 2 === 0) {
+            const res = await h.admin.json("PUT", `/api/admin/menu/${encodeURIComponent(id)}/cost`, { actionId: `cost-${index}`, cost: 7 });
+            assert.equal(res.status, 200, "admin should set a cost");
+          }
+        }
+        for (const action of actions) {
+          await apply(h, action);
+        }
+        const reads: [TestClient, string][] = [
+          [h.env.createClient(), API_ROUTES.board],
+          [h.env.createClient(), API_ROUTES.menu],
+          [h.counter, API_ROUTES.counterOrders],
+          [h.counter, API_ROUTES.counterMenu],
+          [h.kitchens.A, API_ROUTES.kitchenOrders],
+          [h.kitchens.B, API_ROUTES.kitchenOrders],
+          ...h.devices.map((d): [TestClient, string] => [d, API_ROUTES.myOrders]),
+        ];
+        for (const code of ["001", "002", "1000", "1001"]) {
+          reads.push([h.counter, `${API_ROUTES.counterSearch}?q=${code}`]);
+        }
+        for (const [client, path] of reads) {
+          const res = await client.json("GET", path);
+          assert.ok(res.status < 500, `${path} answered ${res.status}`);
+          assertNoLeakedFields(res.body);
+        }
+      },
+      60,
     );
   });
 });

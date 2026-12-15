@@ -17,6 +17,7 @@ import {
   getPublicBoardView,
   kitchenComplete,
   payOrder,
+  searchCounterOrders,
   setActualCash,
   setOpeningCash,
   undoOrder,
@@ -501,6 +502,33 @@ describe("verifier: engine against the reference model (Rules 1 to 12, 18)", () 
         }
       },
       120,
+    );
+  });
+
+  it("the counter finds every live order by the code its customer shows (Rule 9)", () => {
+    checkProperty(
+      actionsArb(80),
+      (actions) => {
+        const h = newHarness();
+        for (const action of actions) {
+          apply(h, action);
+        }
+        for (const mo of h.model.orders.values()) {
+          if (mo.status === "waiting_payment") {
+            const found = searchCounterOrders(h.state, mo.paymentCode!, h.now);
+            assert.equal(found.kind, "payment_code");
+            assert.ok(found.matches.some((o) => o.id === mo.id), `payment code ${mo.paymentCode} finds ${mo.id}\n${h.log.join("\n")}`);
+            const unpaidMatches = found.matches.filter((o) => o.status === "waiting_payment");
+            assert.equal(unpaidMatches.length, 1, `payment code ${mo.paymentCode} names one unpaid order`);
+          }
+          if (mo.pickupCode !== null && mo.status !== "waiting_payment" && mo.status !== "voided") {
+            const found = searchCounterOrders(h.state, mo.pickupCode, h.now);
+            assert.equal(found.kind, "pickup_code");
+            assert.deepEqual(found.matches.map((o) => o.id), [mo.id], `pickup code ${mo.pickupCode} finds only ${mo.id}\n${h.log.join("\n")}`);
+          }
+        }
+      },
+      150,
     );
   });
 
