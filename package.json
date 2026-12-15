@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json && npm run build:web",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.ts\"",
     "test:differential": "node --disable-warning=ExperimentalWarning tests/differential.ts",
-    "build:web": "next build web"
+    "build:web": "next build web",
+    "bench": "node --disable-warning=ExperimentalWarning tests/bench.ts"
   },
   "dependencies": {
     "next": "16.4.6",
