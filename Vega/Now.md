@@ -2,29 +2,36 @@
 
 ## Status
 
-Live at `https://rondo.jonathans.dev` for the fair on 12-05. Since 12-05 08:30 the live site also has the admin page's 〈永久刪除所有記錄〉 (spec rule 17a) and the unified margins (boxes 16 points from the screen edge, text outside boxes at 34). His first setup is done: the menu holds 烤肉 and 汽水噴泉. Since 12-09 the repository is private, holds `Vega/` too, and has no CI; the local folder `~/Desktop/Project Rondo` went to the Trash the same day (his calls 12-09).
+The fair on 12-05 is over. Since 12-15 the project is in its post-fair phase: tidying the architecture, adding tests and looking for optimizations, with nothing a user would notice changing (his call, 12-15). The old notes stay below as the record of the fair, for a later retrospective. The live site `https://rondo.jonathans.dev` is still up with the fair's code; nothing new has been deployed since 12-05.
 
 ## Doing
 
-Nothing running. Open to-dos are in [[Todo]]: his real-phone check (RD-07), the class post (RD-08), and Claude's leftovers (RD-09, RD-10).
+Branch `post-fair-hub-split` (not pushed yet; pushes wait for his yes):
+
+- The hub's one 850-line `handleRequest` is split into route modules under `worker/src/routes/` (customer, auth, counter, kitchen, admin), with `RouteHost` as the narrow part of the hub they may use. A sweep of 1,973 requests over every route, role and method answered byte for byte as on `main`.
+- Tests went from 85 to 104: the full route access table, the path parsers, and a fair-day volume test (300 customer orders and 100 walk-ins with exact totals).
+- `npm run bench` re-measures speed and storage (RD-10).
 
 ## Blocked
 
-Nothing. The `antigravity` branch is now behind `main` by this round's three commits; Antigravity starts its next work from `main`.
+Nothing. The `antigravity` branch is behind `main`; Antigravity starts any new work from `main`.
 
 ## Next
 
-1. He checks the screens on real phones (RD-07), including the new delete button on `/admin`, then sends the class post (RD-08).
-2. Claude: restyle the counter's three older sub-screens, whose margins are now right but whose look is still the old one, and re-measure load under the order limits (RD-09, RD-10).
-3. Before a second event: delete the first event's records with 〈永久刪除所有記錄〉 (spec rule 17a).
+1. He says yes to pushing `post-fair-hub-split` and opening its pull request.
+2. Split `core/src/engine.ts` (2,348 lines) by area on its own branch from `main`, exports unchanged so the Lean differential test still holds (RD-15).
+3. His call on the optimization proposals RD-16 and RD-17.
+4. Before a second event: delete the first event's records with 〈永久刪除所有記錄〉 (spec rule 17a).
 
-## Verified so far
+## Measured 12-15 (cloud workspace, Node 22.23; the project asks for Node 24)
 
-- 12-05 08:30: CI on `admin-reset`, on pull request #2 and on `main` green across install, dependency audit, typecheck and static build, 85 tests (0 failed), `lake build` with the axiom audit, and the differential test against Lean. `main` holds the same tree CI checked; the deployed screens are that run's `web-out`.
-- 12-05 08:30, on the live site: every page answers 200; `POST /api/admin/clear-records` without a sign-in is refused (401 `UNAUTHORIZED`) and from another origin refused (403 `INVALID_ORIGIN`). At 375 points wide, `/board`, `/order` and `/staff` show every box at 16 and every heading, empty line and row text at 34.
-- 12-05 earlier: the first counter passcode logged in; a kitchen login before setup was refused; the `*.workers.dev` address answers 404; the three secrets are Cloudflare secrets.
-- 12-04, on a local test site before the order limits: 2,000 orders in 14.1 s, p50 about 19 ms. Not rerun (RD-10).
-- Not verified: the deletion on the live site (tests cover it; running it there would delete his real records), the signed-in screens (counter, kitchen, admin) in a browser, since only he holds the passcodes; the per-address limit on the live site.
+- Install `npm ci --ignore-scripts`: 63 packages, 7 s, 383 MB; `npm audit` found 0 vulnerabilities.
+- Typecheck `tsc`: 1.8 s, clean. Static build of the screens: 6.6 s, 9 pages, 7.5 MB in `web/out` (4.5 MB of it the 109 font slices); each page loads about 575 to 635 KB of JavaScript, 177 to 194 KB gzipped; CSS 59 KB.
+- Tests: 104 of 104 pass in 3.2 s (85 before this round, 2.3 s).
+- Load, `npm run bench`: 2,000 orders round the full flow in about 10 s with no failures; p95 per step 1 to 2.3 ms. Creating an order slows from about 1.0 to 2.0 ms between the first and last tenth, because every change copies the whole order table and a new order scans all orders twice.
+- Storage at 2,000 orders: 20 MB of SQLite, half of it (10.3 MB) the idempotency records, which hold a full copy of each answer and are only removed by 〈永久刪除所有記錄〉. The admin report answer is 1.3 MB; the counter list stays at 32 KB.
+- Code: core 4,123 lines, worker 2,975, screens 12,033, tests 7,352 (before this round), Lean 2,123 with 45 theorems.
+- Not measured: the Lean build and the differential test (no Lean toolchain in the cloud workspace), and the live site (the cloud workspace cannot reach it).
 
 ## Where things are
 
@@ -33,3 +40,21 @@ Nothing. The `antigravity` branch is now behind `main` by this round's three com
 - Agent reports: `.tmp/2026-12-04-Agent-A-Report.md` (customer screens), `.tmp/2026-12-04-Agent-B-Report.md` (backend), `.tmp/2026-12-05-Agent-C-Report.md` (staff screens). Class post: `.tmp/2026-12-04-Class-Post.md` (approved).
 - His answers: `~/Vega/Other/Review/2026-12-04-Rondo-Acceptance-Answers.md`; design reference `~/Vega/Other/Review/2026-12-04-Rondo-Design-Sample-Warm.html`.
 - Cloudflare: zone `jonathans.dev` is on the Free plan, whose single rate-limit rule belongs to Tutela; Rondo's per-address limit lives in the Worker instead.
+
+## Fair record (12-04 to 12-09), kept for the retrospective
+
+### Status as of 12-09
+
+Live at `https://rondo.jonathans.dev` for the fair on 12-05. Since 12-05 08:30 the live site also has the admin page's 〈永久刪除所有記錄〉 (spec rule 17a) and the unified margins (boxes 16 points from the screen edge, text outside boxes at 34). His first setup is done: the menu holds 烤肉 and 汽水噴泉. Since 12-09 the repository is private, holds `Vega/` too, and has no CI; the local folder `~/Desktop/Project Rondo` went to the Trash the same day (his calls 12-09).
+
+### Open before the fair
+
+His real-phone check (RD-07) and the class post (RD-08); how they went is not recorded here.
+
+### Verified before the fair
+
+- 12-05 08:30: CI on `admin-reset`, on pull request #2 and on `main` green across install, dependency audit, typecheck and static build, 85 tests (0 failed), `lake build` with the axiom audit, and the differential test against Lean. `main` holds the same tree CI checked; the deployed screens are that run's `web-out`.
+- 12-05 08:30, on the live site: every page answers 200; `POST /api/admin/clear-records` without a sign-in is refused (401 `UNAUTHORIZED`) and from another origin refused (403 `INVALID_ORIGIN`). At 375 points wide, `/board`, `/order` and `/staff` show every box at 16 and every heading, empty line and row text at 34.
+- 12-05 earlier: the first counter passcode logged in; a kitchen login before setup was refused; the `*.workers.dev` address answers 404; the three secrets are Cloudflare secrets.
+- 12-04, on a local test site before the order limits: 2,000 orders in 14.1 s, p50 about 19 ms.
+- Not verified then: the deletion on the live site (tests cover it; running it there would delete his real records), the signed-in screens (counter, kitchen, admin) in a browser, since only he holds the passcodes; the per-address limit on the live site.

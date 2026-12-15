@@ -34,6 +34,7 @@ Follow the shapes in `~/Vega/CLAUDE.md` (a project folder) and `~/.claude/skills
 ## Decisions in effect
 
 - Name: Project Rondo (his call, 12-04).
+- Since 12-15 the fair (12-05) is over and the project is in its post-fair phase: architecture tidying, more tests and optimization, changing nothing a user would notice unless he asks; the fair's notes stay in `Vega/Now.md` as a record for a later retrospective (his call, 12-15).
 - Division of work as in 〈Who does what〉. Antigravity pushes only to `antigravity` and opens a pull request into `main`, and Claude merges it after verifying. The branch keeps unverified code away from `main`, which is what gets deployed (his calls, 12-04). Since 12-09 `main` has no branch protection, which GitHub's free plan does not apply to private repositories (his call, 12-09).
 - Private GitHub repository `JonathansDev/Project-Rondo` without a README, holding the code and `Vega/`; public from 12-04 to 12-09 (his calls, 12-04, 12-05 and 12-09).
 - Only his own GitHub account may push or open pull requests: the repository is private and he is its only collaborator (his calls, 12-04 and 12-09).
