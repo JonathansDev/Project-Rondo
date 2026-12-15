@@ -6,13 +6,15 @@ The fair on 12-05 is over. Since 12-15 the project is in its post-fair phase: ti
 
 ## Doing
 
-Branch `post-fair-engine-split`, pull request open into `main`, waiting for his yes to merge (RD-15):
+Branch `post-fair-faster-orders`, ready, waiting for his yes to push and open a pull request into `main` (RD-18):
 
-- `core/src/engine.ts` (2,348 lines) now only re-exports the same names; the code lives under `core/src/engine/` in nine modules: inputs, shared, state, idempotency, validation, orders, progress, menu and cash. `core/src/index.ts`, the worker and the Lean differential test import exactly what they did.
-- Checked by running the old and the new engine side by side on random action sequences, garbage inputs included, comparing every answer, the whole state and the board, counter, kitchen and report views after each step: about 180,000 steps, all identical. The 1,973-request route sweep also answers byte for byte as on `main`.
-- 23 new tests pin the engine helpers' edges (`tests/engine-helpers.test.ts`); 127 tests in all.
+- A new order now walks the order table once, counting the device's unpaid orders and the last minute's orders and collecting the unpaid payment codes in the same pass; the next payment code is then picked from that set instead of scanning all orders again. The checks still answer in the same order: per-device limit, per-minute cap, payment codes.
+- The other cost, copying the whole order table on every change, stays: it is how the engine keeps every state immutable, and a plain copy is already the fastest way (about 0.6 to 0.9 ms at 4,000 orders).
+- Engine alone, 4,000 orders created and paid: 8.2 s → 5.4 s; the last tenth's mean per order 3.9 → 2.9 ms.
+- Checked against `main` with the same random comparison as RD-15 (all identical) and with a comparison aimed at the three order limits, reaching each refusal (per-minute cap, payment codes run out, per-device limit): all identical. The 1,973-request route sweep answers byte for byte as on `main`.
+- 4 new tests in `tests/order-limits.test.ts`: every code held refuses a new order, paying frees exactly that code, and which limit answers first; 131 tests in all.
 
-Merged 12-15: PR #4, the hub's routes split into `worker/src/routes/` with tests 85 → 104 and `npm run bench` (RD-13, RD-14, RD-10).
+Merged 12-15: PR #4, the hub's routes split into `worker/src/routes/` with tests 85 → 104 and `npm run bench` (RD-13, RD-14, RD-10); PR #5, `core/src/engine.ts` split into nine modules under `core/src/engine/` with its export list unchanged, plus 23 helper tests (RD-15).
 
 ## Blocked
 
@@ -20,8 +22,8 @@ Nothing. The `antigravity` branch is behind `main`; Antigravity starts any new w
 
 ## Next
 
-1. He says yes to merging the engine split's pull request (RD-15).
-2. Speed up order creation with every answer unchanged (RD-18), on its own branch from `main`.
+1. He says yes to pushing the faster order creation and opening its pull request (RD-18).
+2. A separate verifier task writes the core and edge-case tests; failures it finds come back to the builder to fix.
 3. His call on the optimization proposals RD-16 and RD-17.
 4. Before a second event: delete the first event's records with 〈永久刪除所有記錄〉 (spec rule 17a).
 
@@ -29,7 +31,7 @@ Nothing. The `antigravity` branch is behind `main`; Antigravity starts any new w
 
 - Install `npm ci --ignore-scripts`: 63 packages, 7 s, 383 MB; `npm audit` found 0 vulnerabilities.
 - Typecheck `tsc`: 1.8 s, clean. Static build of the screens: 6.6 s, 9 pages, 7.5 MB in `web/out` (4.5 MB of it the 109 font slices); each page loads about 575 to 635 KB of JavaScript, 177 to 194 KB gzipped; CSS 59 KB.
-- Tests: 127 of 127 pass in 3.3 s (85 before this round, 2.3 s).
+- Tests: 131 of 131 pass on `post-fair-faster-orders` (85 before this round, 2.3 s).
 - Load, `npm run bench`: 2,000 orders round the full flow in about 10 s with no failures; p95 per step 1 to 2.3 ms. Creating an order slows from about 1.0 to 2.0 ms between the first and last tenth, because every change copies the whole order table and a new order scans all orders twice.
 - Storage at 2,000 orders: 20 MB of SQLite, half of it (10.3 MB) the idempotency records, which hold a full copy of each answer and are only removed by 〈永久刪除所有記錄〉. The admin report answer is 1.3 MB; the counter list stays at 32 KB.
 - Code: core 4,123 lines, worker 2,975, screens 12,033, tests 7,352 (before this round), Lean 2,123 with 45 theorems.
